@@ -696,7 +696,7 @@ const toutesEtapesPrepaValidees = computed(() =>
 );
 const peutAjouterRealisation = computed(() =>
   Boolean(etapeTechnique.value?.enCours) &&
-  !toutesEtapesRealValidees.value &&
+  !interventionCloturee.value &&
   !demandeCloturee.value
 );
 
@@ -835,7 +835,6 @@ const code = getMaintCode(maintCode);
       return;
     }
 const repApi = await storeEtape.getListePrepaMaint(code);
-// console.log("PREPA reçu :", JSON.stringify(repApi?.[0]));
 
 
     if (Array.isArray(repApi) && repApi.length > 0) {

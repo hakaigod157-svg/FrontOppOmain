@@ -19,6 +19,10 @@ const types = ref([]);
 const classifications = ref([]);
 const typeSelectionne = ref(null);
 const kanban = ref([]);
+// État initial des énumérations, indexé par ENUM_VALEUR.
+const listesInitiales = ref([]);
+// Changements en attente : une entrée par ENUM_VALEUR modifiée.
+const changements = ref([]);
 const couleurType = computed(() => getMaintenanceTypeColor(typeSelectionne.value?.type, maintenanceStore.typeMaintenance));
 const loadingTypes = ref(false);
 const loadingEtapes = ref(false);
@@ -27,6 +31,7 @@ const etapeGlissee = ref(null);
 const messageEdition = ref("");
 const etapesDisponibles = ref([]);
 const loadingDisponibles = ref(false);
+const enregistrementEnCours = ref(false);
 
 const headers = [
   { title: "Type de maintenance", key: "type", width: "32%" },
@@ -92,15 +97,42 @@ const suffixeEnumeration = (type, classification) => {
   return type.toUpperCase() === "PREVENTIVE" ? "PREVENTIVE" : type;
 };
 
+const valeurEnumeration = (prefixe, type, classification) =>
+  `${prefixe}${suffixeEnumeration(type, classification)}`;
+
+const codeEtape = (etape) => lireCode(
+  etape?.enum_CODE ?? etape?.code ?? etape?.maint_ETAPE_LIGNE ?? etape?.maint_INTERV_REAL ?? ""
+);
+
+const codesEtapes = (etapes) => etapes.map(codeEtape).filter(Boolean);
+
+const trierParOrdre = (etapes) => [...etapes].sort((a, b) => {
+  const oa = a?.ordre ?? a?.ORDRE;
+  const ob = b?.ordre ?? b?.ORDRE;
+  if (oa == null && ob == null) return 0;
+  if (oa == null) return 1;
+  if (ob == null) return -1;
+  return Number(oa) - Number(ob);
+});
+
+const reindexerEtapes = (etapes, enumValeur) => {
+  etapes.forEach((etape, idx) => {
+    etape.enum_VALEUR = enumValeur;
+    etape.ordre = idx + 1;
+  });
+};
+
 const chargerEnumerationEtapes = async (prefixe, type, classification) => {
-  const valeur = `${prefixe}${suffixeEnumeration(type, classification)}`;
+  const valeur = valeurEnumeration(prefixe, type, classification);
   const liste = await maintenanceStore.getEnumeration(valeur);
-  return Array.isArray(liste) ? liste : [];
+  return Array.isArray(liste) ? trierParOrdre(liste) : [];
 };
 
 const selectionnerType = async (type) => {
   typeSelectionne.value = type;
   kanban.value = [];
+  listesInitiales.value = [];
+  changements.value = [];
   classifications.value = [];
   loadingEtapes.value = true;
   if (props.classificationSelectionnee) {
@@ -117,54 +149,219 @@ const selectionnerType = async (type) => {
     ]);
     return { classification, prepa: [...prepa], real: [...real] };
   }));
+  listesInitiales.value = kanban.value.flatMap((colonne) => ([
+    {
+      enum_VALEUR: valeurEnumeration("ETAPE_PREPA_", type.type, colonne.classification),
+      codesInitiaux: codesEtapes(colonne.prepa),
+    },
+    {
+      enum_VALEUR: valeurEnumeration("ETAPE_REAL_", type.type, colonne.classification),
+      codesInitiaux: codesEtapes(colonne.real),
+    },
+  ]));
   loadingEtapes.value = false;
 };
 
-const labelEtape = (etape, nature) => nature === "prepa"
-  ? etape?.maint_ETAPE_LIGNE ?? etape?.etape_LIBELLE ??  etape?.enum_CODE ?? etape?.enum_VALEUR  ?? "Étape"
-  : etape?.maint_INTERV_REAL ?? etape?.etape_LIBELLE ??  etape?.enum_CODE ?? etape?.enum_VALEUR  ?? "Étape";
+const labelEtape = (etape, nature) => {
+  const code = nature === "prepa"
+    ? etape?.enum_CODE ??  etape?.maint_ETAPE_LIGNE ?? etape?.code
+    : etape?.enum_CODE ??  etape?.maint_INTERV_REAL ?? etape?.code;
+  return code || etape?.enum_VALEUR;
+};
 
 const debutGlisser = (event, etape, nature, index, classification) => {
   etapeGlissee.value = { etape, nature, index, classification };
   event.dataTransfer.effectAllowed = "move";
 };
 
+
+
+
+/**
+ * Enregistre un changement dans la liste `changements` (List<Change>).
+ * Stocke chaque ENUM_VALEUR modifiée de façon unique avant l'envoi.
+ */
+
+const enregistrerChangement = (enumValeur) => {
+  if (!enumValeur) return;
+  const existant = changements.value.findIndex((c) => c.enum_VALEUR === enumValeur);
+  if (existant === -1) {
+    changements.value.push({ enum_VALEUR: enumValeur });
+  }
+};
+
 const deposerEtape = (event, destination, classification, targetIndex = null) => {
   event.preventDefault();
   const source = etapeGlissee.value;
-  if (!source) return;
+  if (!source || !typeSelectionne.value) return;
+
   const colonneCible = kanban.value.find((item) => item.classification === classification);
   const listeCible = destination === "prepa" ? colonneCible?.prepa : colonneCible?.real;
   if (!listeCible) return;
+
+  const prefixeCible = destination === "prepa" ? "ETAPE_PREPA_" : "ETAPE_REAL_";
+  const enumValeurCible = valeurEnumeration(prefixeCible, typeSelectionne.value.type, classification);
+
   if (source.nature === "available") {
-    if (listeCible.some((item) => labelEtape(item, destination) === source.etape.code)) return;
-    const nouvelleEtape = destination === "prepa"
-      ? { ...source.etape, maint_ETAPE_LIGNE: source.etape.code }
-      : { ...source.etape, maint_INTERV_REAL: source.etape.code };
-    listeCible.splice(targetIndex == null ? listeCible.length : targetIndex, 0, nouvelleEtape);
+    const codeSource = lireCode(source.etape?.code ?? codeEtape(source.etape));
+    if (!codeSource || listeCible.some((item) => codeEtape(item) === codeSource)) {
+      etapeGlissee.value = null;
+      return;
+    }
+    const insertion = targetIndex == null ? listeCible.length : targetIndex;
+    const nouvelleEtape = {
+      ...source.etape,
+      enum_CODE: codeSource,
+      enum_VALEUR: enumValeurCible,
+      ordre: insertion + 1,
+    };
+    listeCible.splice(insertion, 0, nouvelleEtape);
+    reindexerEtapes(listeCible, enumValeurCible);
+    enregistrerChangement(enumValeurCible);
   } else {
     const colonneSource = kanban.value.find((item) => item.classification === source.classification);
     const listeSource = source.nature === "prepa" ? colonneSource?.prepa : colonneSource?.real;
     if (!listeSource) return;
+
+    const prefixeSource = source.nature === "prepa" ? "ETAPE_PREPA_" : "ETAPE_REAL_";
+    const enumValeurSource = valeurEnumeration(prefixeSource, typeSelectionne.value.type, source.classification);
+
+    const etapeADeplacer = listeSource[source.index];
+    if (!etapeADeplacer) return;
+
+    if (listeSource !== listeCible) {
+      const codeDeplace = codeEtape(etapeADeplacer);
+      if (listeCible.some((item) => codeEtape(item) === codeDeplace)) {
+        etapeGlissee.value = null;
+        messageEdition.value = `L’étape « ${codeDeplace} » existe déjà dans cette liste.`;
+        return;
+      }
+    }
+
     const [etape] = listeSource.splice(source.index, 1);
     let insertion = targetIndex == null ? listeCible.length : targetIndex;
     if (listeSource === listeCible && source.index < insertion) insertion -= 1;
     listeCible.splice(Math.max(0, insertion), 0, etape);
+
+    reindexerEtapes(listeCible, enumValeurCible);
+    if (enumValeurSource !== enumValeurCible) {
+      reindexerEtapes(listeSource, enumValeurSource);
+      enregistrerChangement(enumValeurSource);
+    }
+    enregistrerChangement(enumValeurCible);
   }
+
   etapeGlissee.value = null;
   messageEdition.value = "Étape déplacée. Pensez à enregistrer les changements.";
 };
 
 const supprimerEtape = (nature, index, classification) => {
+  if (!typeSelectionne.value) return;
   const colonne = kanban.value.find((item) => item.classification === classification);
   const liste = nature === "prepa" ? colonne?.prepa : colonne?.real;
   if (!liste) return;
   liste.splice(index, 1);
+  const prefixe = nature === "prepa" ? "ETAPE_PREPA_" : "ETAPE_REAL_";
+  const enumValeur = valeurEnumeration(prefixe, typeSelectionne.value.type, classification);
+  reindexerEtapes(liste, enumValeur);
+  enregistrerChangement(enumValeur);
   messageEdition.value = "Étape retirée du tableau. Pensez à enregistrer les changements.";
 };
 
-const enregistrerModifications = () => {
-  messageEdition.value = "La sauvegarde n’est pas disponible : le serveur ne fournit actuellement aucune API d’écriture pour ces étapes.";
+const trouverListeParEnumValeur = (enumValeur) => {
+  for (const colonne of kanban.value) {
+    const valPrepa = valeurEnumeration("ETAPE_PREPA_", typeSelectionne.value.type, colonne.classification);
+    if (valPrepa === enumValeur) {
+      return { colonne, nature: "prepa", etapes: colonne.prepa };
+    }
+    const valReal = valeurEnumeration("ETAPE_REAL_", typeSelectionne.value.type, colonne.classification);
+    if (valReal === enumValeur) {
+      return { colonne, nature: "real", etapes: colonne.real };
+    }
+  }
+  return null;
+};
+
+const enregistrerModifications = async () => {
+  if (enregistrementEnCours.value || !typeSelectionne.value) return;
+
+  // Vérifier d'abord quelles listes stockées dans changements ont réellement changé par rapport à l'état initial.
+  const changementsEffectifs = changements.value
+    .map(({ enum_VALEUR }) => {
+      const cible = trouverListeParEnumValeur(enum_VALEUR);
+      if (!cible) return null;
+
+      const codes = codesEtapes(cible.etapes);
+      const initiale = listesInitiales.value.find((item) => item.enum_VALEUR === enum_VALEUR);
+      const codesInitiaux = initiale?.codesInitiaux ?? [];
+
+      if (codes.join(",") === codesInitiaux.join(",")) return null;
+      return { enum_VALEUR, codes, cible };
+    })
+    .filter(Boolean);
+
+  if (!changementsEffectifs.length) {
+    changements.value = [];
+    messageEdition.value = "Aucune liste n’a changé.";
+    return;
+  }
+
+  const listeVide = changementsEffectifs.find(({ codes }) => codes.length === 0);
+  if (listeVide) {
+    messageEdition.value = `La liste « ${listeVide.enum_VALEUR} » est vide. La procédure refuse d’enregistrer une liste vide.`;
+    return;
+  }
+  const listeTropLongue = changementsEffectifs.find(({ codes }) => codes.join(",").length > 254);
+  if (listeTropLongue) {
+    messageEdition.value = `La liste « ${listeTropLongue.enum_VALEUR} » dépasse la limite de 254 caractères de la procédure.`;
+    return;
+  }
+
+  // Vider la liste temporaire dès la validation de l'enregistrement; réajouter les listes non enregistrées si erreur.
+  changements.value = [];
+  enregistrementEnCours.value = true;
+  const restants = changementsEffectifs.map(({ enum_VALEUR }) => ({ enum_VALEUR }));
+
+  try {
+    for (const { enum_VALEUR, codes, cible } of changementsEffectifs) {
+      const payload = {
+        valeur: enum_VALEUR,
+        PAYLOAD: codes.join(","),
+      };
+      const resultat = await etapeStore.upadeTypeMaintenance(payload);
+      const initiale = listesInitiales.value.find((item) => item.enum_VALEUR === enum_VALEUR);
+
+      if (Array.isArray(resultat) && resultat.length > 0) {
+        const filtres = resultat.filter((item) => {
+          const v = item?.enum_VALEUR ;
+          return !v || v === enum_VALEUR;
+        });
+        const miseAJour = trierParOrdre(filtres.length > 0 ? filtres : resultat);
+        if (cible.nature === "prepa") {
+          cible.colonne.prepa = miseAJour;
+        } else {
+          cible.colonne.real = miseAJour;
+        }
+        if (initiale) initiale.codesInitiaux = codesEtapes(miseAJour);
+      } else if (initiale) {
+        initiale.codesInitiaux = [...codes];
+      }
+
+      const idx = restants.findIndex((item) => item.enum_VALEUR === enum_VALEUR);
+      if (idx !== -1) restants.splice(idx, 1);
+    }
+    messageEdition.value = "Les étapes ont été enregistrées.";
+    
+  } catch (error) {
+    changements.value = restants;
+    console.error("Erreur lors de l’enregistrement des étapes :", error?.response?.status, error?.response?.data || error);
+    const messageServeur = typeof error?.response?.data === "string"
+      ? error.response.data
+      : (error?.response?.data?.message || error?.response?.data?.error || error?.message);
+    messageEdition.value = messageServeur || "Une erreur est survenue pendant l’enregistrement des étapes.";
+  } finally {
+    enregistrementEnCours.value = false;
+  }
 };
 
 typeSelectionne.value = { type: props.typeMaintenance };
@@ -229,7 +426,13 @@ chargerEtapesDisponibles();
       <div class="edit-toolbar">
         <span>Glissez les étapes pour les réordonner ou les déplacer entre Étape et Technique.</span>
       </div>
-      <v-alert v-if="messageEdition" density="compact" variant="tonal" type="info">{{ messageEdition }}</v-alert>
+      <v-alert
+        v-if="messageEdition"
+        density="compact"
+        variant="tonal"
+        :type="messageEdition === 'Les étapes ont été enregistrées.' ? 'success' : 'info'"
+        :class="{ 'message-success': messageEdition === 'Les étapes ont été enregistrées.' }"
+      >{{ messageEdition }}</v-alert>
 
       <div v-if="loadingEtapes" class="kanban kanban-skeleton" aria-label="Chargement des étapes">
         <section
@@ -254,7 +457,7 @@ chargerEtapesDisponibles();
         </section>
       </div>
       <div v-else-if="!kanban.length" class="empty-state">
-        Aucune classification ou étape disponible pour ce type.
+        Aucune étape disponible pour ce type.
       </div>
       <div v-else class="kanban">
         <aside class="available-steps">
@@ -303,7 +506,7 @@ chargerEtapesDisponibles();
 
           </div>
           <div class="btnEnregistrer">
-              <v-btn density="compact" color="success" @click="enregistrerModifications">Enregistrer</v-btn>
+              <v-btn density="compact" color="success" :loading="enregistrementEnCours" :disabled="enregistrementEnCours" @click="enregistrerModifications">Enregistrer</v-btn>
             </div>
         </section>
       </div>
@@ -330,6 +533,9 @@ chargerEtapesDisponibles();
 .types-section :deep(.maint_header tbody tr.v-data-table__tr > td) { height: 30px !important; padding-left: 15px !important; }
 .types-section :deep(.maint_header tbody tr:not(.v-data-table__tr)) { display: none; }
 .details-section { display: flex; flex-direction: column; gap: 8px; }
+.message-success { animation: success-pop 280ms ease-out; background-color: #0b3b17 !important; color: #fff !important; }
+.message-success :deep(.v-alert__prepend), .message-success :deep(.v-alert__content) { color: #fff !important; }
+@keyframes success-pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .edit-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; padding: 8px 14px; border: 1px solid #dfe6e0; border-radius: 6px; background: #f8faf8; color: #526057; font-size: .95rem; }
 .edit-toolbar :deep(.v-btn) { min-height: 44px; padding-inline: 20px; font-weight: 600; }
 .selected-type { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; padding: 8px 12px; border: 1px solid #dfe6e0; border-left: 3px solid #2e7d32; border-radius: 4px; background: #f5f7f5; }

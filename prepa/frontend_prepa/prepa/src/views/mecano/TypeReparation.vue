@@ -66,6 +66,9 @@ const chargerClassifications = async () => {
   classifications.value = [...new Set(source.map(lireCode).filter(Boolean))];
 };
 
+
+
+
 const suffixeEnumeration = (type, classification) => {
   if (type.toUpperCase() === "PONCTUELLE") return classification;
   return type.toUpperCase() === "PREVENTIVE" ? "PREVENTIVE" : type;
@@ -98,8 +101,8 @@ const selectionnerType = async (type) => {
 };
 
 const labelEtape = (etape, nature) => nature === "prepa"
-  ? etape?.maint_ETAPE_LIGNE ?? etape?.etape_LIBELLE ??  etape?.enum_CODE ?? etape?.enum_VALEUR ?? etape?.etape_CODE ?? "Étape"
-  : etape?.maint_INTERV_REAL ?? etape?.etape_LIBELLE ??  etape?.enum_CODE ?? etape?.enum_VALEUR ?? etape?.etape_CODE ?? "Étape";
+  ? etape?.maint_ETAPE_LIGNE ??  etape?.enum_CODE ?? etape?.enum_VALEUR ?? etape?.etape_CODE ?? "Étape"
+  : etape?.maint_INTERV_REAL ??  etape?.enum_CODE ?? etape?.enum_VALEUR ?? etape?.etape_CODE ?? "Étape";
 
 chargerTypes();
 </script>
@@ -142,7 +145,10 @@ chargerTypes();
       >
         <template #item.type="{ item }">
           <div class="type-cell">
-            <strong>{{ item.type }}</strong>
+            <span
+              class="type-badge"
+              :style="{ '--badge-accent': getMaintenanceTypeColor(item.type, maintenanceStore.typeMaintenance) }"
+            >{{ item.type }}</span>
           </div>
         </template>
         <template #item.selection="{ item }">
@@ -233,7 +239,20 @@ chargerTypes();
 .search-types :deep(.v-field) { border-radius: 4px; box-shadow: none; }
 .types-count { color: #757575; font-size: .82rem; white-space: nowrap; }
 .type-cell { display: flex; align-items: center; min-height: 43px; line-height: 1.3; }
-.type-cell strong { color: #263238; font-size: .85rem; font-weight: 600; }
+.type-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 3px 9px;
+  border: 1px solid var(--badge-accent);
+  border-radius: 5px;
+  background: var(--badge-accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
 .selection-label { color: #526057; font-size: .76rem; }
 .selection-label.selected { color: #144f0e; font-weight: 700; }
 .types-section :deep(.maint_header tbody tr.v-data-table__tr) { cursor: pointer; }

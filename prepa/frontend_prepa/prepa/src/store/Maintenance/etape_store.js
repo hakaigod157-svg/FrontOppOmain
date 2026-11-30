@@ -321,6 +321,10 @@ export const useEtapeStore = defineStore("etapeStore", {
                 this.loading = false;
             }
         },
+
+
+
+
 /**
  * Ito ndray Etape Realisation avec Action sns 
  * $_POST 
@@ -794,6 +798,63 @@ export const useEtapeStore = defineStore("etapeStore", {
                 this.loading = false;
             }
         },
+
+
+
+        async upadeTypeMaintenance(payload) {
+            const sessionId = localStorage.getItem("sessionId");
+            const { handleLogout } = useLogout();
+
+            const valeur = payload?.valeur ?? payload?.enum_VALEUR ?? payload?.ENUM_VALEUR;
+            const liste = payload?.PAYLOAD ?? payload?.payload ?? payload?.liste;
+
+            if (!valeur || typeof liste !== "string" || !liste) {
+                throw new Error("Le payload de modification doit contenir valeur et PAYLOAD.");
+            }
+
+            this.loading = true;
+
+            try {
+                const response = await axios.post(
+                    Config.SERVER_URL + "api/updaTypeMaint",
+                    null,
+                    {
+                        params: {
+                            valeur,
+                            PAYLOAD: liste,
+                        },
+                        headers: {
+                            Authorization: sessionId,
+                        },
+                    }
+                );
+
+                console.log("Liste Etape mAj :", response.data);
+
+                let data = response.data;
+                if (data && Array.isArray(data.target)) {
+                    data = data.target;
+                }
+                return data;
+
+            } catch (error) {
+                console.error(
+                    "Erreur lors de la modification de la demande :",
+                    error
+                );
+
+                if (error.response?.status === 401) {
+                    await handleLogout();
+                    alert("Vous avez été déconnecté");
+                }
+
+                throw error;
+
+            } finally {
+                this.loading = false;
+            }
+        },
+
         
 
 

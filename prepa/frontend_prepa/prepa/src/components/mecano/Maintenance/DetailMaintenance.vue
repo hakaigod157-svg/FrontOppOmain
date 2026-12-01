@@ -7,501 +7,441 @@ import { maintStore } from "@/store/Maintenance/maintenance_store";
 import DialogUploadPJ from "./DialogUploadPJ.vue";
 
 const props = defineProps({
-  maintenance: {
-    type: Object,
-    required: true,
-  },
+  maintenance: { type: Object, required: true },
 });
-
 const emit = defineEmits(["close"]);
-
-
-const tab = ref("prepa");
-
-const loadingEtapes = ref(false);
-const loadingActionPrepa = ref(false);
-const dialogDateValidation = ref(false);
-const etapeAValider = ref(null);
-const typeEtapeAValider = ref(null);
-const dateValidationSelectionnee = ref(new Date());
-const selectedEtapeFiles = ref({});
-const erreurFichierEtape = ref("");
-const MAX_ETAPE_FILE_SIZE = 10000000;
-const ALLOWED_ETAPE_FILE_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "webp"];
 
 const storeDemande = useDemandeMaintenance();
 const storeMaint = maintStore();
 const storeEtape = useEtapeStore();
 
+// ═══════════════════════════════════════════════════════════════
+// 1. HELPERS
+// ═══════════════════════════════════════════════════════════════
+
+/** Première valeur renseignée (ni null, ni undefined, ni ""), sinon null. */
+const first = (...valeurs) =>
+  valeurs.find((v) => v !== null && v !== undefined && v !== "") ?? null;
+
+const formatKm = (valeur) => String(valeur).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+
+const formatDate = (date) => {
+  if (!date) return "-";
+  if (typeof date === "string" && /^\d{2}\/\d{2}\/\d{4}/.test(date)) return date;
+  const d = dayjs(date);
+  return d.isValid() ? d.format("DD/MM/YYYY") : String(date);
+};
+
+const formatMontant = (val) => {
+  if (val === null || val === undefined || val === "") return "-";
+  const num = Number(val);
+  return isNaN(num) ? String(val) : num.toLocaleString("fr-FR") + " Ar";
+};
+
+const toIso = (d) => (d ? dayjs(d).toISOString() : null);
+const dateISO = (d) => (d && dayjs(d).isValid() ? dayjs(d).format("YYYY-MM-DD") : null);
+
+/** Exécute une action async ; en cas d'erreur, log et renvoie null. */
+const essayer = async (action, messageErreur) => {
+  try {
+    return await action();
+  } catch (e) {
+    console.error(messageErreur, e);
+    return null;
+  }
+};
+
+/** Liste d'énumérations -> liste de codes. */
+const codesEnum = (liste) => (liste || []).map((e) => e.enum_CODE).filter(Boolean);
+
+// ═══════════════════════════════════════════════════════════════
+// 2. ÉTAT
+// ═══════════════════════════════════════════════════════════════
+
+const tab = ref("prepa");
+
+const loadingEtapes = ref(false);
+const loadingActionPrepa = ref(false);
+const loadingActionReal = ref(false);
+const loadingCloture = ref(false);
+const demandeTerminee = ref(false);
+const dialogConfirmationCloture = ref(false);
+
+// Données reliées, chargées par synchroniserDonnees()
 const linkedMaintenance = ref(null);
 const linkedDemande = ref(null);
 const fetchedKm = ref(null);
 
-
-const headersEtapes = [
-      { title: "N°", key: "ligne_NUMERO", align: "start", width: "70px" },
-      { title: "Étape d'intervention", key: "etape_LIBELLE", align: "start" },
-      { title: "Date d'écheance Prévue", key: "etape_DATE_PREV", align: "start", width: "160px" },
-      { title: "Pièce Jointe", key: "etape_PJ", align: "center", width: "180px" },
-      { title: "Date réalisation", key: "etape_DATE", align: "start", width: "220px" },
-      // { title: "Statut", key: "etape_STATUT", align: "center", width: "135px" },
-      // { title: "Intervenant", key: "etape_USER", align: "start", width: "180px" },
-    ];
-
-const headersEtapesReal = [
-      { title: "N°", key: "ligne_NUMERO", align: "start", width: "55px" },
-      { title: "Intervention", key: "etape_LIBELLE", align: "start", minWidth: "180px" },
-      // { title: "Date d'écheance Prévue", key: "etape_DATE_PREV", align: "start", width: "115px" },
-      { title: "Action", key: "action", align: "start", width: "140px" },
-      { title: "Type d'exécution", key: "exect", align: "start", width: "140px" },
-      { title: "Fournisseur", key: "fournisseur", align: "start", width: "140px" },
-      { title: "Marque", key: "marque", align: "start", width: "120px" },
-      { title: "Référence", key: "reference", align: "start", width: "120px" },
-      { title: "Prix (Ar)", key: "prix", align: "end", width: "115px" },
-      { title: "Pièce Jointe", key: "etape_PJ", align: "center", width: "105px" },
-      { title: "Date réalisation", key: "etape_DATE", align: "center", width: "135px" },
-      // { title: "Statut", key: "etape_STATUT", align: "center", width: "105px" },
-      { title: "Validation", key: "actions", align: "center", width: "100px" },
-    ];
-
-
-const formatKm = (valeur) =>
-  String(valeur).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-
-const formatDate = (date) => {
-      if (!date) return "-";
-      if (typeof date === "string" && /^\d{2}\/\d{2}\/\d{4}/.test(date)) {
-        return date;
-      }
-      const d = dayjs(date);
-      return d.isValid() ? d.format("DD/MM/YYYY") : String(date);
-    };
-
-  
-const itemData = computed(() => {
-      const obj = props.maintenance;
-      if (!obj) return {};
-      return obj.raw ? { ...obj.raw, ...obj } : obj;
-    });
-
-   
-const listeTypesActions = computed(() => {
-      return (storeEtape.actions)
-        .map((e) => e.enum_CODE)
-        .filter(Boolean);
-});
-
-const listeTypesExecution = computed(() => {
-      return (storeEtape.exect)
-        .map((e) => e.enum_CODE)
-        .filter(Boolean);
-});
-    
-
-const listeFournisseurs = computed(() => {
-      return (storeEtape.fournisseurs )
-        .map((e) => e.enum_CODE)
-        .filter(Boolean);
-});
-const listeMarquePiece = computed(() => {
-      return (storeEtape.marques)
-        .map((e) => e.enum_CODE)
-        .filter(Boolean);
-});
-
-const listeReferences = computed(() => {
-      return (storeEtape.reference)
-        .map((e) => e.enum_CODE)
-        .filter(Boolean);
-});
-
-const listeLibellesEtape = computed(() => {
-      return [...new Set((storeEtape.parametre || [])
-        .map((e) => String(
-          e?.code 
-        ).trim())
-        .filter(Boolean))];
-});
-
-
-
-
-
-
-const synchroniserDonnees = async () => {
-      const dmdCode =
-        itemData.value?.demande_CODE || itemData.value?.maint_DEMANDE 
-      
-      const mntCode = itemData.value?.maint_CODE;
-
-      if (!storeMaint.maintnces || storeMaint.maintnces.length === 0) {
-        try {
-          await storeMaint.getMaintenances();
-        } catch (e) {
-          console.error("Erreur chargement maintenances :", e);
-        }
-      }
-
-      if (dmdCode) {
-        const m = (storeMaint.maintnces || []).find(
-          (item) =>
-            (item.maint_DEMANDE ) === dmdCode ||
-            (mntCode && (item.maint_CODE ) === mntCode)
-        );
-        if (m) {
-          linkedMaintenance.value = m;
-        }
-      }
-
-      if (dmdCode) {
-        let demande = (storeDemande.demandes || []).find(
-          (item) => (item.demande_CODE ) === dmdCode
-        );
-        const etatDisponible =
-          itemData.value?.demande_ETAT ??
-          demande?.demande_ETAT ;
-        if (!demande || etatDisponible == null) {
-          try {
-            demande = await storeDemande.getDemandeByDmdCode(dmdCode);
-          } catch (e) {
-            console.error("Erreur chargement demande reliée :", e);
-          }
-        }
-        if (demande) {
-          linkedDemande.value = demande;
-        }
-      }
-
-      const kmFromMaint =
-        itemData.value?.maint_KM ??
-        linkedMaintenance.value?.maint_KM;
-
-      if (kmFromMaint !== null && kmFromMaint !== undefined && kmFromMaint !== "") {
-        fetchedKm.value = formatKm(kmFromMaint);
-      } else {
-        const voitNum =
-          itemData.value?.demande_VOITURE ||
-          linkedDemande.value?.demande_VOITURE 
-
-        if (voitNum) {
-          try {
-            const km = await storeDemande.getKmVoiture(voitNum);
-            if (km !== null && km !== undefined) {
-              fetchedKm.value = km;
-            }
-          } catch (e) {
-            console.error("Erreur récupération km voiture :", e);
-          }
-        }
-      }
-    };
-
-const displayCode = computed(() => {
-      return (
-        itemData.value?.maint_CODE ||
-        linkedMaintenance.value?.maint_CODE ||
-        itemData.value?.demande_CODE ||
-        "DEMANDE"
-      );
-    });
-
-const displayDate = computed(() => {
-      return (
-        itemData.value?.maint_DATE ||
-        linkedMaintenance.value?.maint_DATE ||
-        itemData.value?.demande_DATE ||
-        null
-      );
-    });
-
-const displayDemandeCode = computed(() => {
-      return (
-        itemData.value?.maint_DEMANDE ||
-        itemData.value?.demande_CODE ||
-        linkedDemande.value?.demande_CODE ||
-        "-"
-      );
-    });
-
-const displayDemandeDate = computed(() => {
-      return (
-        itemData.value?.demande_DATE ||
-        linkedDemande.value?.demande_DATE ||
-        itemData.value?.maint_DATE ||
-        null
-      );
-    });
-
-const displayType = computed(() => {
-      return (
-        itemData.value?.maint_TYPE ||
-        linkedMaintenance.value?.maint_TYPE ||
-        itemData.value?.demande_TYPE ||
-        linkedDemande.value?.demande_TYPE ||
-        "Type Maintenance "
-      );
-    });
-
-const displayVehicule = computed(() => {
-      const v =
-        itemData.value?.demande_VOITURE ||
-        linkedDemande.value?.demande_VOITURE ||
-        itemData.value?.maint_VOITURE;
-      const m =
-        itemData.value?.demande_MARQUE ||
-        linkedDemande.value?.demande_MARQUE;
-      if (v && m) return `${m} (${v})`;
-      return v || m || "Véhicule interne";
-    });
-
-const displayKm = computed(() => {
-      const km =
-        itemData.value?.maint_KM ??
-        linkedMaintenance.value?.maint_KM ??
-        fetchedKm.value ??
-        itemData.value?.demande_KM ??
-        itemData.value?.VOIT_KM;
-
-      if (km !== null && km !== undefined && km !== "") {
-        return `${formatKm(km)} km`;
-      }
-      return "-";
-    });
-
-const displayUserCre = computed(() => {
-      return (
-        itemData.value?.maint_USERCRE ||
-        itemData.value?.MAINT_USERCRE ||
-        linkedMaintenance.value?.maint_USERCRE ||
-       
-        itemData.value?.demande_USER_CRE ||
-        
-        linkedDemande.value?.demande_USER_CRE ||
-        itemData.value?.demande_AUTEUR ||
-        
-        linkedDemande.value?.demande_AUTEUR ||
-        "Admin"
-      );
-    });
-
-const displayDateCre = computed(() => {
-      return (
-        itemData.value?.maint_DATECRE ||
-        
-        linkedMaintenance.value?.maint_DATECRE ||
-        
-        itemData.value?.demande_DATE_CRE ||
-       
-        linkedDemande.value?.demande_DATE_CRE ||
-        null
-      );
-    });
-
-const displayUserModif = computed(() => {
-      return (
-        itemData.value?.maint_USERMODIF ||
-        linkedMaintenance.value?.maint_USERMODIF ||
-        itemData.value?.demande_USER_MODIF ||
-        linkedDemande.value?.demande_USER_MODIF ||
-        null
-      );
-    });
-
-const displayClassification = computed(() => {
-      return (
-        itemData.value?.maint_CLASSIFICATION ||
-        itemData.value?.demande_CLASSIFICATION ||
-        linkedMaintenance.value?.maint_CLASSIFICATION ||
-        linkedDemande.value?.demande_CLASSIFICATION ||
-        ""
-      );
-    });
-
-const displayDescription = computed(() => {
-      return (
-        itemData.value?.demande_DESCR ||
-        linkedDemande.value?.demande_DESCR ||
-        itemData.value?.maint_CLASSIFICATION ||
-        linkedMaintenance.value?.maint_CLASSIFICATION ||
-        "Aucune description complémentaire saisie."
-      );
-    });
-
-const isMaintenanceActive = computed(() => {
-      const code = String(displayCode.value);
-      return (
-        code.startsWith("MNT") ||
-        !!itemData.value?.maint_CODE ||
-        !!linkedMaintenance.value?.maint_CODE 
-      );
-    });
-
-const statusChipColor = computed(() => {
-      return isMaintenanceActive.value ? "#f57c00" : "#1976d2";
-    });
-
-const statusChipText = computed(() => {
-      return isMaintenanceActive.value
-        ? "MAINTENANCE ACTIVE"
-        : "ATTENTE VALIDATION";
-    });
-
 const etapesPrepa = ref([]);
 const etapesReal = ref([]);
 
+// Validation d'une étape par date
+const dialogDateValidation = ref(false);
+const etapeAValider = ref(null);
+const typeEtapeAValider = ref(null);
+const dateValidationSelectionnee = ref(new Date());
+const TYPES_AVEC_DEADLINE = ["prepa", "intervention", "real"];
 
-const formatMontant = (val) => {
-      if (val === null || val === undefined || val === "") return "-";
-      const num = Number(val);
-      return isNaN(num) ? String(val) : num.toLocaleString("fr-FR") + " Ar";
-    };
-
-const etapesPrepaRealiseesCount = computed(() => {
-      return etapesPrepa.value.filter((e) => !!e.etape_DATE).length;
-    });
-
-const etapesRealRealiseesCount = computed(() => {
-      return etapesReal.value.filter((e) => !!e.etape_DATE).length;
-    });
-
-const getRowProps = ({ item }) => {
-      const isRealisee = !!(item?.etape_DATE || item?.raw?.etape_DATE);
-      return isRealisee ? { class: "row-realisee" } : {};
-    };
-
-const addBusinessDays = (date, days) => {
-      let result = date;
-      let remaining = days;
-      while (remaining > 0) {
-        result = result.add(1, "day");
-        const dow = result.day();                           // 0=dim, 6=sam
-        if (dow !== 0 && dow !== 6) remaining--;
-      }
-      return result;
-    };
-
-
-
-
-
-
-const ouvrirDatePickerValidation = async (item, type) => {
-      etapeAValider.value = item;
-      typeEtapeAValider.value = type;
-      if (type === "intervention" || type === "real") {
-        const code = getMaintCode();
-        // Les lignes TECHNIQUES héritent de la deadline de l'étape ETAPE_LIGNE
-        // marquée en orange, qui représente l'étape technique de préparation.
-        const etapeDeadline = etapeTechnique.value;
-        if (code && etapeDeadline?.code) {
-          await storeEtape.getDeadline(code, etapeDeadline.code);
-        }
-      }
-      const start = dateValidationMin.value ? dayjs(dateValidationMin.value) : null;
-      const end = dateValidationMax.value ? dayjs(dateValidationMax.value) : null;
-      let selected = dayjs();
-      if (start?.isValid() && selected.isBefore(start, "day")) selected = start;
-      if (end?.isValid() && selected.isAfter(end, "day")) selected = end;
-      dateValidationSelectionnee.value = selected.toDate();
-      dialogDateValidation.value = true;
-    };
-
-const dateValidationMin = computed(() => {
-  const date = linkedDemande.value?.demande_DATE_MODIF || itemData.value?.demande_DATE_MODIF || linkedMaintenance.value?.maint_DATE;
-  return date && dayjs(date).isValid() ? dayjs(date).format("YYYY-MM-DD") : null;
+// Ajout d'une étape de réalisation
+const dialogAjoutReal = ref(false);
+const loadingAjoutReal = ref(false);
+const erreurAjoutReal = ref("");
+const formAjoutVide = () => ({
+  intervReal: null,
+  datePrevu: dayjs().format("YYYY-MM-DD"),
+  action: null,
 });
-const dateValidationMax = computed(() => {
-  if (typeEtapeAValider.value !== "intervention" && typeEtapeAValider.value !== "real") return null;
-  const deadline = storeEtape.deadLine;
-  const date = deadline?.date || deadline?.maint_DATE_PREVU || deadline;
-  return date && dayjs(date).isValid() ? dayjs(date).format("YYYY-MM-DD") : null;
+const formAjoutReal = ref(formAjoutVide());
+
+// Pièces jointes
+const selectedEtapeFiles = ref({});
+const erreurFichierEtape = ref("");
+const MAX_ETAPE_FILE_SIZE = 10000000;
+const ALLOWED_ETAPE_FILE_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "webp"];
+const dialogUpload = ref(false);
+const uploadTargetItem = ref(null);
+
+// Prévisualisation des pièces jointes
+const dialogPJ = ref(false);
+const filePJPreview = ref(null);
+const mimePJ = ref("");
+const loadingPJ = ref(false);
+const nomFichierPJ = ref("piece-jointe");
+
+// ═══════════════════════════════════════════════════════════════
+// 3. EN-TÊTES DES TABLEAUX
+// ═══════════════════════════════════════════════════════════════
+
+const headersEtapes = [
+  { title: "N°", key: "ligne_NUMERO", align: "start", width: "70px" },
+  { title: "Étape d'intervention", key: "etape_LIBELLE", align: "start" },
+  { title: "Date d'écheance Prévue", key: "etape_DATE_PREV", align: "start", width: "160px" },
+  { title: "Pièce Jointe", key: "etape_PJ", align: "center", width: "180px" },
+  { title: "Date réalisation", key: "etape_DATE", align: "start", width: "220px" },
+];
+
+const headersEtapesReal = [
+  { title: "N°", key: "ligne_NUMERO", align: "start", width: "55px" },
+  { title: "Intervention", key: "etape_LIBELLE", align: "start", minWidth: "180px" },
+  { title: "Action", key: "action", align: "start", width: "140px" },
+  { title: "Type d'exécution", key: "exect", align: "start", width: "140px" },
+  { title: "Fournisseur", key: "fournisseur", align: "start", width: "140px" },
+  { title: "Marque", key: "marque", align: "start", width: "120px" },
+  { title: "Référence", key: "reference", align: "start", width: "120px" },
+  { title: "Prix (Ar)", key: "prix", align: "end", width: "115px" },
+  { title: "Pièce Jointe", key: "etape_PJ", align: "center", width: "105px" },
+  { title: "Date réalisation", key: "etape_DATE", align: "center", width: "135px" },
+  { title: "Validation", key: "actions", align: "center", width: "100px" },
+];
+
+// ═══════════════════════════════════════════════════════════════
+// 4. DONNÉES CALCULÉES
+// ═══════════════════════════════════════════════════════════════
+
+const itemData = computed(() => {
+  const obj = props.maintenance;
+  if (!obj) return {};
+  return obj.raw ? { ...obj.raw, ...obj } : obj;
 });
-const confirmerValidationEtape = async () => {
-      if (!etapeAValider.value || !dateValidationSelectionnee.value) return;
-      const dateChoisie = dayjs(dateValidationSelectionnee.value).format("YYYY-MM-DD");
-      dialogDateValidation.value = false;
-      if (typeEtapeAValider.value === "prepa") {
-        await validerEtapePrepaAction(etapeAValider.value, dateChoisie);
-      } else if (typeEtapeAValider.value === "intervention") {
-        await validerEtapePrepaAction(etapeAValider.value, dateChoisie);
-      } else {
-        await validerEtapeRealDirect(etapeAValider.value, dateChoisie);
-      }
-      etapeAValider.value = null;
-      typeEtapeAValider.value = null;
-    };
 
-const validerEtapePrepaAction = async (item, datePrepa) => {
-      const code = getMaintCode();
-      const key = etapeFileKey(item);
-      if (!code || !datePrepa) {
-        return;
-      }
-      loadingActionPrepa.value = true;
-      try {
-        const file = selectedEtapeFiles.value[key];
-        await storeEtape.validerEtapePrepa(
-          code,
-          item.code || item.etape_LIBELLE,
-          datePrepa,
-          file
-        );
-        if (file) {
-          const updated = { ...selectedEtapeFiles.value };
-          delete updated[key];
-          selectedEtapeFiles.value = updated;
-        }
-        await chargerDonneesEtEtapes(false);
-      } catch (err) {
-        console.error("Erreur lors de la validation PREPA :", err);
-      } finally {
-        loadingActionPrepa.value = false;
-      }
-    };
+const getMaintCode = () =>
+  first(
+    itemData.value.maint_CODE,
+    itemData.value.maint_CODE_LIGNE,
+    linkedMaintenance.value?.maint_CODE
+  );
 
-const loadingActionReal = ref(false);
+// Listes déroulantes
+const listeTypesActions = computed(() => codesEnum(storeEtape.actions));
+const listeTypesExecution = computed(() => codesEnum(storeEtape.exect));
+const listeFournisseurs = computed(() => codesEnum(storeEtape.fournisseurs));
+const listeMarquePiece = computed(() => codesEnum(storeEtape.marques));
+const listeReferences = computed(() => codesEnum(storeEtape.reference));
+const listeLibellesEtape = computed(() => [
+  ...new Set(
+    (storeEtape.parametre || [])
+      .map((e) => String(e?.code ?? "").trim())
+      .filter(Boolean)
+  ),
+]);
 
-const validerEtapeRealDirect = async (item, dateReal) => {
-      if (incomplet(item)) return;
-      if (!item.action)return;
-      const code = getMaintCode();
-      const key = etapeFileKey(item);
-      if (!dateReal) return;
-      loadingActionReal.value = true;
-      try {
-        const file = selectedEtapeFiles.value[key];
-        const verif = isVerification(item);
-        await storeEtape.validerEtapeReal(code, {
-          intervReal: item.etape_LIBELLE || item.code,
-          action: item.action || null,
-          exect: item.exect || null,
-          fournisseur: verif ? null : (item.fournisseur || null),
-          marque: verif ? null : (item.marque || null),
-          reference: verif ? null : (item.reference || null),
-          prix: verif ? null : (item.prix !== null && item.prix !== undefined && item.prix !== "" ? Number(item.prix) : null),
-          dateReal,
-        }, file);
-        if (file) {
-          const updated = { ...selectedEtapeFiles.value };
-          delete updated[key];
-          selectedEtapeFiles.value = updated;
-        }
-        await chargerDonneesEtEtapes(false);
-      } catch (err) {
-        console.error("Erreur validation étape REAL :", err);
-      } finally {
-        loadingActionReal.value = false;
-      }
-    };
+/**
+ * Toutes les valeurs d'en-tête, avec leur ordre de repli :
+ * élément reçu (i) > maintenance liée (m) > demande liée (d).
+ * Pour ajouter ou changer un champ, ne modifier QUE cet objet.
+ */
+const display = computed(() => {
+  const i = itemData.value;
+  const m = linkedMaintenance.value || {};
+  const d = linkedDemande.value || {};
 
-const etapeFileKey = (item) => `${item?.nature || "ETAPE"}:${item?.code || item?.etape_LIBELLE || item?.ligne_NUMERO}`;
+  const voiture = first(i.demande_VOITURE, d.demande_VOITURE, i.maint_VOITURE);
+  const marque = first(i.demande_MARQUE, d.demande_MARQUE);
+  const km = first(i.maint_KM, m.maint_KM, fetchedKm.value, i.demande_KM, i.VOIT_KM);
+
+  return {
+    code: first(i.maint_CODE, m.maint_CODE, i.demande_CODE) ?? "DEMANDE",
+    date: first(i.maint_DATE, m.maint_DATE, i.demande_DATE),
+    demandeCode: first(i.maint_DEMANDE, i.demande_CODE, d.demande_CODE) ?? "-",
+    demandeDate: first(i.demande_DATE, d.demande_DATE, i.maint_DATE),
+    type: first(i.maint_TYPE, m.maint_TYPE, i.demande_TYPE, d.demande_TYPE) ?? "Type Maintenance ",
+    vehicule: voiture && marque ? `${marque} (${voiture})` : voiture || marque || "Véhicule interne",
+    km: km === null ? "-" : `${formatKm(km)} km`,
+    userCre:
+      first(
+        i.maint_USERCRE,
+        i.MAINT_USERCRE,
+        m.maint_USERCRE,
+        i.demande_USER_CRE,
+        d.demande_USER_CRE,
+        i.demande_AUTEUR,
+        d.demande_AUTEUR
+      ) ?? "Admin",
+    dateCre: first(i.maint_DATECRE, m.maint_DATECRE, i.demande_DATE_CRE, d.demande_DATE_CRE),
+    userModif: first(i.maint_USERMODIF, m.maint_USERMODIF, i.demande_USER_MODIF, d.demande_USER_MODIF),
+    classification:
+      first(
+        i.maint_CLASSIFICATION,
+        i.demande_CLASSIFICATION,
+        m.maint_CLASSIFICATION,
+        d.demande_CLASSIFICATION
+      ) ?? "",
+    description:
+      first(i.demande_DESCR, d.demande_DESCR, i.maint_CLASSIFICATION, m.maint_CLASSIFICATION) ??
+      "Aucune description complémentaire saisie.",
+  };
+});
+
+// Alias utilisés par le template. À terme, utiliser display.xxx directement.
+const displayCode = computed(() => display.value.code);
+const displayDate = computed(() => display.value.date);
+const displayDemandeCode = computed(() => display.value.demandeCode);
+const displayDemandeDate = computed(() => display.value.demandeDate);
+const displayType = computed(() => display.value.type);
+const displayVehicule = computed(() => display.value.vehicule);
+const displayKm = computed(() => display.value.km);
+const displayUserCre = computed(() => display.value.userCre);
+const displayDateCre = computed(() => display.value.dateCre);
+const displayUserModif = computed(() => display.value.userModif);
+const displayClassification = computed(() => display.value.classification);
+const displayDescription = computed(() => display.value.description);
+
+const isMaintenanceActive = computed(
+  () =>
+    String(display.value.code).startsWith("MNT") ||
+    !!itemData.value.maint_CODE ||
+    !!linkedMaintenance.value?.maint_CODE
+);
+const statusChipColor = computed(() => (isMaintenanceActive.value ? "#f57c00" : "#1976d2"));
+const statusChipText = computed(() =>
+  isMaintenanceActive.value ? "MAINTENANCE ACTIVE" : "ATTENTE VALIDATION"
+);
+
+// ─── Avancement des étapes ───
+const nbRealisees = (liste) => liste.filter((e) => e.etape_DATE).length;
+const toutValide = (liste) => liste.length > 0 && liste.every((e) => e.valide);
+
+const etapesPrepaRealiseesCount = computed(() => nbRealisees(etapesPrepa.value));
+const etapesRealRealiseesCount = computed(() => nbRealisees(etapesReal.value));
+const toutesEtapesPrepaValidees = computed(() => toutValide(etapesPrepa.value));
+const toutesEtapesRealValidees = computed(() => toutValide(etapesReal.value));
+
+const getRowProps = ({ item }) =>
+  item?.etape_DATE || item?.raw?.etape_DATE ? { class: "row-realisee" } : {};
+
+// L'étape PREPA dont le libellé correspond à la classification = étape technique
+const etapeTechnique = computed(() => {
+  const classification = display.value.classification.trim().toLocaleUpperCase();
+  return (
+    etapesPrepa.value.find(
+      (e) => String(e.etape_LIBELLE || "").trim().toLocaleUpperCase() === classification
+    ) || null // renvoie l'étape complète, y compris .code
+  );
+});
+const interventionCloturee = computed(() => !!etapeTechnique.value?.valide);
+
+const demandeEtat = computed(() =>
+  Number(itemData.value.demande_ETAT ?? linkedDemande.value?.demande_ETAT)
+);
+const demandeCloturee = computed(() => demandeTerminee.value || demandeEtat.value === 99);
+
+const peutAjouterRealisation = computed(
+  () => !!etapeTechnique.value?.enCours && !interventionCloturee.value && !demandeCloturee.value
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 5. CHARGEMENT DES DONNÉES
+// ═══════════════════════════════════════════════════════════════
+
+/** Retrouve la maintenance, la demande et le km reliés à l'élément affiché. */
+const synchroniserDonnees = async () => {
+  const i = itemData.value;
+  const dmdCode = i.demande_CODE || i.maint_DEMANDE;
+
+  linkedMaintenance.value = null;
+  linkedDemande.value = null;
+  fetchedKm.value = null;
+
+  if (!storeMaint.maintnces?.length) {
+    await essayer(() => storeMaint.getMaintenances(), "Erreur chargement maintenances :");
+  }
+
+  if (dmdCode) {
+    linkedMaintenance.value =
+      (storeMaint.maintnces || []).find(
+        (m) => m.maint_DEMANDE === dmdCode || (i.maint_CODE && m.maint_CODE === i.maint_CODE)
+      ) ?? null;
+
+    let demande = (storeDemande.demandes || []).find((d) => d.demande_CODE === dmdCode);
+    const etat = i.demande_ETAT ?? demande?.demande_ETAT;
+    if (!demande || etat == null) {
+      demande =
+        (await essayer(
+          () => storeDemande.getDemandeByDmdCode(dmdCode),
+          "Erreur chargement demande reliée :"
+        )) ?? demande;
+    }
+    linkedDemande.value = demande ?? null;
+  }
+
+  // Le km n'est cherché côté voiture que si la maintenance n'en a pas
+  const kmMaint = first(i.maint_KM, linkedMaintenance.value?.maint_KM);
+  const voiture = first(i.demande_VOITURE, linkedDemande.value?.demande_VOITURE);
+  if (kmMaint === null && voiture) {
+    fetchedKm.value = await essayer(
+      () => storeDemande.getKmVoiture(voiture),
+      "Erreur récupération km voiture :"
+    );
+  }
+};
+
+const listEtape = async () => {
+  const code = getMaintCode();
+  if (!code) {
+    etapesPrepa.value = [];
+    return;
+  }
+  try {
+    const rows = await storeEtape.getListePrepaMaint(code);
+    etapesPrepa.value = (Array.isArray(rows) ? rows : []).map((r, index) => {
+      const etat = Number(r.maint_ETAPE_ETAT);
+      return {
+        ligne_NUMERO: index + 1,
+        etape_LIBELLE: r.maint_ETAPE_LIGNE,
+        etape_DATE_PREV: toIso(r.maint_ETAPE_PREVU),
+        etape_DATE: r.maint_ETAPE_REEL ?? null,
+        etape_USER: r.maint_ETAPE_USER ?? r.intervenant ?? r.maint_USER ?? "",
+        code: r.maint_ETAPE_LIGNE, // utilisé par le template pour repérer l'étape technique
+        etape_UPLOAD: r.maint_ETAPE_UPLOAD,
+        etape_PJ: Number(r.maint_ETAPE_HAS_PJ) === 1,
+        enCours: etat === 1,
+        valide: etat === 2,
+        nature: "PREPA",
+      };
+    });
+  } catch (error) {
+    console.error("Erreur lors de la récupération des étapes PREPA :", error);
+    etapesPrepa.value = [];
+  }
+};
+
+// À appeler APRÈS listEtape() : dépend de etapeTechnique
+const listEtapeReal = async () => {
+  const code = getMaintCode();
+  try {
+    const rows = await storeEtape.getListeRealMaint(code);
+    const techniqueActive = !!etapeTechnique.value?.enCours;
+
+    etapesReal.value = (Array.isArray(rows) ? rows : []).map((r, index) => {
+      const dateReal = r.maint_DATE_REAL ?? null;
+      return {
+        ligne_NUMERO: index + 1,
+        etape_LIBELLE: r.maint_INTERV_REAL,
+        etape_DATE_PREV: toIso(r.maint_DATE_PREVU),
+        etape_DATE: toIso(dateReal),
+        etape_USER: r.maint_USER ?? r.MAINT_USER ?? "",
+        code: r.maint_INTERV_REAL,
+        etape_UPLOAD: r.maint_UPLOAD_REAL,
+        etape_PJ: Number(r.maint_REAL_HAS_PJ) === 1,
+        action: r.maint_ACTION_REAL,
+        exect: r.maint_EXECUTION ?? null,
+        fournisseur: r.maint_FNR_REAL,
+        marque: r.maint_MRAQUE_MARQUE ?? null,
+        reference: r.maint_REFERENCE_PIECE,
+        prix: r.maint_PRIX_REAL ?? 100,
+        enCours: techniqueActive && !dateReal,
+        valide: !!dateReal,
+        nature: "REAL",
+      };
+    });
+  } catch (error) {
+    console.error("Erreur lors de la récupération des étapes REAL :", error);
+    etapesReal.value = [];
+  }
+};
+
+const choisirOngletInitial = () => {
+  // Si tout est validé, on reste sur ETAPE pour « Clôturer demande »
+  tab.value = !toutesEtapesPrepaValidees.value && etapeTechnique.value?.enCours ? "realisation" : "prepa";
+};
+
+/** Données de la maintenance affichée (à recharger après chaque validation). */
+const chargerDonneesEtEtapes = async (choisirOnglet = true) => {
+  loadingEtapes.value = true;
+  try {
+    await synchroniserDonnees();
+    await listEtape();
+    await listEtapeReal();
+    if (choisirOnglet) choisirOngletInitial();
+  } finally {
+    loadingEtapes.value = false;
+  }
+};
+
+/** Listes de référence (ne changent pas pendant la session : chargées une fois). */
+const chargerReferences = () =>
+  Promise.all([
+    storeEtape.getTypeExecution(),
+    storeEtape.getTypeActionReal(),
+    storeEtape.getFournisseurs(),
+    storeEtape.getMarques(),
+    storeEtape.getReferences(),
+    storeEtape.getParametreRhtra(),
+  ]);
+
+onMounted(async () => {
+  await Promise.all([chargerReferences(), chargerDonneesEtEtapes()]);
+});
+
+watch(
+  () => props.maintenance,
+  async () => {
+    demandeTerminee.value = false;
+    await chargerDonneesEtEtapes();
+  }
+);
+
+// ═══════════════════════════════════════════════════════════════
+// 6. PIÈCES JOINTES À ENVOYER
+// ═══════════════════════════════════════════════════════════════
+
+const etapeFileKey = (item) => `${item.nature}:${item.etape_LIBELLE}`;
 const uploadAutorise = (item) => Number(item?.etape_UPLOAD) === 1 && !!item?.enCours;
 
+const ajouterFichier = (item, file) => {
+  selectedEtapeFiles.value = { ...selectedEtapeFiles.value, [etapeFileKey(item)]: file };
+};
+
+const retirerFichier = (key) => {
+  const { [key]: _retire, ...reste } = selectedEtapeFiles.value;
+  selectedEtapeFiles.value = reste;
+};
 
 const chooseEtapeFile = (item, event) => {
   const file = event.target.files?.[0];
   event.target.value = "";
   if (!file) return;
+
   const extension = file.name.split(".").pop()?.toLowerCase();
   if (!ALLOWED_ETAPE_FILE_EXTENSIONS.includes(extension)) {
     erreurFichierEtape.value = "Format non accepté. Choisissez un PDF, JPG, PNG ou WEBP.";
@@ -512,540 +452,8 @@ const chooseEtapeFile = (item, event) => {
     return;
   }
   erreurFichierEtape.value = "";
-  selectedEtapeFiles.value = { ...selectedEtapeFiles.value, [etapeFileKey(item)]: file };
+  ajouterFichier(item, file);
 };
-
-const dialogAjoutReal = ref(false);
-const loadingAjoutReal = ref(false);
-const erreurAjoutReal = ref("");
-const formAjoutReal = ref({
-      intervReal:null,
-      datePrevu: dayjs().format("YYYY-MM-DD"),
-      action: null,
-      // fournisseur: "",
-      // marque: "",
-      // prix: null,
-    });
-
-    // const ouvrirDialogAjoutReal = () => {
-    //   formAjoutReal.value = {
-    //     intervReal: "",
-    //     datePrevu: dayjs().format("YYYY-MM-DD"),
-    //     action: "",
-    //     fournisseur: "",
-    //     marque: "",
-    //     prix: null,
-    //   };
-    //   erreurAjoutReal.value = "";
-    //   dialogAjoutReal.value = true;
-    // };
-
-    // const soumettreAjoutReal = async () => {
-    //   if (!formAjoutReal.value.intervReal || !formAjoutReal.value.intervReal.trim()) {
-    //     erreurAjoutReal.value = "Le libellé de l'intervention est obligatoire.";
-    //     return;
-    //   }
-    //   const code = getMaintCode();
-    //   if (!code) {
-    //     erreurAjoutReal.value = "Code de maintenance introuvable.";
-    //     return;
-    //   }
-
-    //   loadingAjoutReal.value = true;
-    //   erreurAjoutReal.value = "";
-    //   try {
-    //     await storeEtape.ajouterEtapeReal(code, {
-    //       intervReal: formAjoutReal.value.intervReal.trim(),
-    //       datePrevu: formAjoutReal.value.datePrevu,
-    //       action: formAjoutReal.value.action,
-    //       fournisseur: formAjoutReal.value.fournisseur,
-    //       marque: formAjoutReal.value.marque,
-    //       prix: formAjoutReal.value.prix,
-    //     });
-    //     dialogAjoutReal.value = false;
-    //     await chargerDonneesEtEtapes(false);
-    //   } catch (err) {
-    //     console.error("Erreur ajout étape REAL :", err);
-    //     erreurAjoutReal.value = "Erreur lors de l'enregistrement de l'étape de réalisation.";
-    //   } finally {
-    //     loadingAjoutReal.value = false;
-    //   }
-    // };
-
-
-  const ouvrirDialogAjoutReal = () => {
-      if (!peutAjouterRealisation.value) return;
-      formAjoutReal.value = {
-        intervReal: null,
-        datePrevu: dayjs().format("YYYY-MM-DD"),
-         action: null,
-        // fournisseur: "",
-        // marque: "",
-        // prix: null,
-      };
-      erreurAjoutReal.value = "";
-      dialogAjoutReal.value = true;
-    };
-
-const soumettreAjoutReal = async () => {
-      if (!peutAjouterRealisation.value) {
-        dialogAjoutReal.value = false;
-        return;
-      }
-      if (!formAjoutReal.value.intervReal || !formAjoutReal.value.intervReal.trim()) {
-        erreurAjoutReal.value = "Le libellé de l'intervention est obligatoire.";
-        return;
-      }
-      const code = getMaintCode();
-      if (!code) {
-        erreurAjoutReal.value = "Code de maintenance introuvable.";
-        return;
-      }
-
-      loadingAjoutReal.value = true;
-      erreurAjoutReal.value = "";
-      try {
-        await storeEtape.ajouterEtapeReal(code, {
-          intervReal: formAjoutReal.value.intervReal.trim(),
-          datePrevu: formAjoutReal.value.datePrevu,
-           action: formAjoutReal.value.action,
-          // fournisseur: formAjoutReal.value.fournisseur,
-          // marque: formAjoutReal.value.marque,
-          // prix: formAjoutReal.value.prix,
-        });
-        dialogAjoutReal.value = false;
-        await chargerDonneesEtEtapes(false);
-      } catch (err) {
-        console.error("Erreur ajout étape REAL :", err);
-        erreurAjoutReal.value = "Erreur lors de l'enregistrement de l'étape de réalisation.";
-      } finally {
-        loadingAjoutReal.value = false;
-      }
-    };
-    
-    // const ouvrirDialogAjoutReal = () => {
-    //   formAjoutReal.value = {
-    //     intervReal: "",
-    //     datePrevu: dayjs().format("YYYY-MM-DD"),
-    //     action: "",
-    //     fournisseur: "",
-    //     marque: "",
-    //     prix: null,
-    //   };
-    //   erreurAjoutReal.value = "";
-    //   dialogAjoutReal.value = true;
-    // };
-
-    // const soumettreAjoutReal = async () => {
-    //   if (!formAjoutReal.value.intervReal || !formAjoutReal.value.intervReal.trim()) {
-    //     erreurAjoutReal.value = "Le libellé de l'intervention est obligatoire.";
-    //     return;
-    //   }
-    //   const code = getMaintCode();
-    //   if (!code) {
-    //     erreurAjoutReal.value = "Code de maintenance introuvable.";
-    //     return;
-    //   }
-
-    //   loadingAjoutReal.value = true;
-    //   erreurAjoutReal.value = "";
-    //   try {
-    //     await storeEtape.ajouterEtapeReal(code, {
-    //       intervReal: formAjoutReal.value.intervReal.trim(),
-    //       datePrevu: formAjoutReal.value.datePrevu,
-    //       action: formAjoutReal.value.action,
-    //       fournisseur: formAjoutReal.value.fournisseur,
-    //       marque: formAjoutReal.value.marque,
-    //       prix: formAjoutReal.value.prix,
-    //     });
-    //     dialogAjoutReal.value = false;
-    //     await chargerDonneesEtEtapes(false);
-    //   } catch (err) {
-    //     console.error("Erreur ajout étape REAL :", err);
-    //     erreurAjoutReal.value = "Erreur lors de l'enregistrement de l'étape de réalisation.";
-    //   } finally {
-    //     loadingAjoutReal.value = false;
-    //   }
-    // };
-
-
-const demandeTerminee = ref(false);
-const loadingCloture = ref(false);
-const dialogConfirmationCloture = ref(false);
-const demandeEtat = computed(() => Number(
-  itemData.value?.demande_ETAT ??
-  // itemData.value?.demande_etat ??
-  linkedDemande.value?.demande_ETAT  //??
-  // linkedDemande.value?.demande_etat
-));
-const demandeCloturee = computed(() => demandeTerminee.value || demandeEtat.value === 99);
-
-const toutesEtapesRealValidees = computed(() => {
-  return etapesReal.value.length > 0 && etapesReal.value.every((e) => e.valide);
-});
-
-const etapeTechnique = computed(() => {
-  const classification = String(displayClassification.value || "").trim().toLocaleUpperCase();
-  return etapesPrepa.value.find((etape) =>
-    String(etape.etape_LIBELLE || "").trim().toLocaleUpperCase() === classification
-  ) || null;
-});
-const interventionCloturee = computed(() => !!etapeTechnique.value?.valide);
-const toutesEtapesPrepaValidees = computed(() =>
-  etapesPrepa.value.length > 0 && etapesPrepa.value.every((etape) => etape.valide)
-);
-const peutAjouterRealisation = computed(() =>
-  Boolean(etapeTechnique.value?.enCours) &&
-  !interventionCloturee.value &&
-  !demandeCloturee.value
-);
-
-const choisirOngletInitial = () => {
-  const prepaTerminee =
-    etapesPrepa.value.length > 0 && etapesPrepa.value.every((e) => e.valide);
-  // Une fois toutes les lignes ETAPE terminées, garder l'onglet ETAPE visible
-  // afin que l'action finale « Clôturer demande » soit directement accessible.
-  if (prepaTerminee) {
-    tab.value = "prepa";
-    return;
-  }
-  tab.value = etapeTechnique.value?.enCours ? "realisation" : "prepa";
-};
-
-    // const listEtape = async (classification = null) => {
-    //   loadingEtapes.value = true;
-    //   try {
-    //     const classif = (classification || displayClassification.value ).trim();
-    //     const repApi = await storeEtape.getListeEtapes("PREPA", classif);
-    //     console.log("Étapes PREPA récupérées depuis l'API :", repApi);
-
-    //     if (Array.isArray(repApi) && repApi.length > 0) {
-    //       const baseDateRaw =
-    //         displayDemandeDate.value ||
-    //         displayDate.value ||
-    //         itemData.value?.demande_DATE ||
-    //         itemData.value?.maint_DATE ||
-    //         new Date();
-
-    //       let currentDate = dayjs(baseDateRaw);
-
-    //       etapesPrepa.value = repApi.map((item, index) => {
-    //         const dureeJours = Number(item.DUREE ?? item.duree ?? 0);
-    //         currentDate = addBusinessDays(currentDate, dureeJours);
-
-    //         return {
-    //           ligne_NUMERO: item.ordre ?? index + 1,
-    //           etape_LIBELLE:  item.code ?? item.valeur,
-    //           duree: dureeJours,
-    //           etape_DATE_PREV: currentDate.toISOString(),
-    //           etape_DATE: null,
-    //           etape_USER: "",
-    //           enCours: index === 0,
-    //           valide: false,
-    //           menuOpen: false,
-    //           tempDate: "",
-    //           nature: "PREPA",
-    //           code: item.code,
-    //           valeur:item.valeur,
-    //           ordre: item.ordre ?? index + 1,
-    //           etat_ID: item.etat_ID,
-    //           raw: item,
-    //         };
-    //       });
-    //     } else {
-    //       etapesPrepa.value = [];
-    //     }
-    //   } catch (error) {
-    //     console.error("Erreur lors de la récupération des étapes PREPA :", error);
-    //     etapesPrepa.value = [];
-    //   }
-    // };
-
-    
-    // const listEtapeReal = async (classification = null) => {
-    //   loadingEtapes.value = true;
-    //   try {
-    //     const classif = (classification || displayClassification.value).trim();
-    //     const repApi = await storeEtape.getListeEtapes("REAL", classif);
-    //     console.log("Étapes REAL récupérées depuis l'API :", repApi);
-
-    //     if (Array.isArray(repApi) && repApi.length > 0) {
-    //       // La date de base REAL = fin de la dernière étape PREPA
-    //       const baseDateRaw = (() => {
-    //         if (etapesPrepa.value.length > 0) {
-    //           return etapesPrepa.value[etapesPrepa.value.length - 1].etape_DATE_PREV;
-    //         }
-    //         return displayDemandeDate.value ||
-    //           displayDate.value ||
-    //           itemData.value?.demande_DATE ||
-    //           itemData.value?.maint_DATE ||
-    //           new Date();
-    //       })();
-
-    //       let currentDate = dayjs(baseDateRaw);
-
-    //       etapesReal.value = repApi.map((item, index) => {
-    //         const dureeJours = Number(item.DUREE ?? item.duree ?? 0);
-    //         currentDate = addBusinessDays(currentDate, dureeJours);
-
-    //         return {
-    //           ligne_NUMERO: item.ordre ?? index + 1,
-    //           etape_LIBELLE: item.code ??  item.valeur,
-    //           duree: dureeJours,
-    //           etape_DATE_PREV: currentDate.toISOString(),
-    //           etape_DATE: null,
-    //           etape_USER: "",
-    //           enCours: false,
-    //           valide: false,
-    //           menuOpen: false,
-    //           tempDate: "",
-    //           nature: "REAL",
-    //           code: item.code,
-    //           valeur:  item.valeur,
-    //           ordre:  item.ordre ?? index + 1,
-    //           etat_ID: item.etat_ID,
-    //           raw: item,
-    //         };
-    //       });
-    //     } else {
-    //       etapesReal.value = [];
-    //     }
-    //   } catch (error) {
-    //     console.error("Erreur lors de la récupération des étapes REAL :", error);
-    //     etapesReal.value = [];
-    //   }
-    // };
-
-
-const getMaintCode = (maintCode = null) => maintCode ||  itemData.value?.maint_CODE ||
-  itemData.value?.maint_CODE_LIGNE ||
-  linkedMaintenance.value?.maint_CODE ||
-  props.maintenance?.maint_CODE ||
-  props.maintenance?.raw?.maint_CODE;
-
-
-const toIso = (d) => (d ? dayjs(d).toISOString() : null);
-
-const listEtape = async (maintCode = null) => {
-  loadingEtapes.value = true;
-  try {
-const code = getMaintCode(maintCode);
-    if (!code) {
-      etapesPrepa.value = [];
-      return;
-    }
-const repApi = await storeEtape.getListePrepaMaint(code);
-
-
-    if (Array.isArray(repApi) && repApi.length > 0) {
-      const liste = repApi.map((item, index) => ({
-        ligne_NUMERO: index + 1,
-        etape_LIBELLE: item.maint_ETAPE_LIGNE,
-        etape_DATE_PREV: toIso(item.maint_ETAPE_PREVU),
-        etape_DATE: item.maint_ETAPE_REEL ?? null,
-        etape_USER: item.maint_ETAPE_USER ?? item.intervenant ??item.maint_USER ?? "", 
-        etape_UPLOAD: item.maint_ETAPE_UPLOAD,
-        
-        etape_PJ: Number(item.maint_ETAPE_HAS_PJ) === 1,
-        enCours: Number(item.maint_ETAPE_ETAT) === 1,
-        valide: Number(item.maint_ETAPE_ETAT) === 2,
-        menuOpen: false,
-        tempDate: "",
-        nature: "PREPA",
-        code: item.maint_ETAPE_LIGNE,
-        valeur: item.maint_ETAPE_LIGNE,
-        ordre: index + 1,
-        etat_ID: item.maint_ETAPE_ETAT,
-        raw: item,
-      }));
-
-    
-      etapesPrepa.value = liste;
-    } else {
-      etapesPrepa.value = [];
-    }
-  } catch (error) {
-    console.error("Erreur lors de la récupération des étapes PREPA :", error);
-    etapesPrepa.value = [];
-  } finally {
-    loadingEtapes.value = false;
-  }
-};
-
-const listEtapeReal = async (maintCode = null) => {
-  loadingEtapes.value = true;
-  try {
-const code = getMaintCode(maintCode);
-const repApiREAL = await storeEtape.getListeRealMaint(code);
-    if (Array.isArray(repApiREAL) && repApiREAL.length > 0) {
-      const etapeTechniqueActive = !!etapeTechnique.value?.enCours;
-
-      const liste = repApiREAL.map((item, index) => {
-        const action = item.maint_ACTION_REAL ;
-        const exect = item.maint_EXECUTION ?? null;
-       
-        const fnr = item.maint_FNR_REAL;
-        const prix = item.maint_PRIX_REAL ?? 100;
-        const marque = item.maint_MRAQUE_MARQUE  ?? null;
-        const dateReal = item.maint_DATE_REAL ?? null;
-        const datePrev = item.maint_DATE_PREVU ??  null;
-        const interv = item.maint_INTERV_REAL;
-        const upload = item.maint_UPLOAD_REAL;
-        const pj = Number(item.maint_REAL_HAS_PJ ) === 1;
-        const refPiece = item.maint_REFERENCE_PIECE;
-        return {
-          ligne_NUMERO: index + 1,
-          etape_LIBELLE: interv,
-          etape_DATE_PREV: toIso(datePrev),
-          etape_DATE: dateReal ? toIso(dateReal) : null,
-          etape_USER: item.maint_USER ?? item.MAINT_USER ?? "",
-          etape_UPLOAD : upload,
-          etape_PJ :pj,
-          action: action,
-          exect: exect,
-          fournisseur: fnr,
-          prix: prix,
-          marque: marque,
-          reference : refPiece,
-          enCours: etapeTechniqueActive && !dateReal,
-          valide: !!dateReal,
-          menuOpen: false,
-          tempDate: "",
-          nature: "REAL",
-          code: interv,
-          valeur: interv,
-          ordre: index + 1,
-          etat_ID: dateReal ? 2 : (etapeTechniqueActive ? 1 : 0),
-          raw: item,
-        };
-      });
-
-      
-      etapesReal.value = liste;
-    } else {
-      etapesReal.value = [];
-    }
-  } catch (error) {
-    console.error("Erreur lors de la récupération des étapes REAL :", error);
-    etapesReal.value = [];
-  } finally {
-    loadingEtapes.value = false;
-  }
-};
-
-
-const chargerDonneesEtEtapes = async (choisirOnglet = true) => {
-      loadingEtapes.value = true;
-      try {
-        await synchroniserDonnees();
-        await listEtape();
-        await listEtapeReal();
-        await storeEtape.getTypeExecution();
-        await storeEtape.getTypeActionReal();
-        await storeEtape.getFournisseurs();
-        await storeEtape.getMarques();
-        await storeEtape.getReferences();
-        await storeEtape.getParametreRhtra();
-       
-        if (choisirOnglet) choisirOngletInitial();
-      } finally {
-        loadingEtapes.value = false;
-      }
-    };
-
-const cloturerMaintenance = async () => {
-        const code = getMaintCode();
-        if (!code || code === "-") return;
-
-        loadingCloture.value = true;
-        try {
-          const ok = await storeEtape.cloturerMaintenance(code);
-          if (ok) {
-            demandeTerminee.value = true;
-            dialogConfirmationCloture.value = false;
-            await chargerDonneesEtEtapes();
-            window.location.reload();
-          }
-        } finally {
-          loadingCloture.value = false;
-        }
-      };
-
-
-// Quand l'action  "VERIFICATION",  Marque, Fournisseur sy Prix videee
-const isVerification = (item) => {
-      return String(item.action || "").toUpperCase() === "VERIFICATION";
-    };
-
-const isRetour = (item) => {
-      return String(item.action || "").toUpperCase() === "RETOUR";
-    };
-const RemplacementVe = (item) => {
-      return String(item.action || "").toUpperCase() === "REMPLACEMENT";
-    };
-const RenouvVe = (item) => {
-      return String(item.action || "").toUpperCase() === "RENOUVELLEMENT";
-    };
-
-
-
-const requis = (item) => {
-  const a = String(item.action || "").toUpperCase();
-  return a.startsWith("REMPLAC") || a === "RENOUVELLEMENT";
-}
-
-const incomplet = (item) => requis(item) && (!item.fournisseur || !item.marque || !(Number(item.prix) > 0)) ;
-
-const onActionChange = (item) => {
-      if (isVerification(item) || isRetour(item)) {
-        item.exect= "INTERNE";
-        item.fournisseur = null;
-        item.marque = null;
-        item.reference= null;
-        item.prix = null;
-      } else if (RenouvVe(item)) {
-        item.exect= "EXTERNE";
-      }
-      
-    };
-
-//FONCTION PRIX NEGATIF
-      const prixInvalide = (v) => v !== '' && v !== null && v !== undefined && Number(v) <= 0
-
-      function bloquerCaracteres(e) {
-        if (['-', '+', 'e', 'E'].includes(e.key)) e.preventDefault()
-      }
-
-        function corrigerPrix(item) {
-          if (prixInvalide(item.prix)) item.prix = null
-        }
-
-
-    watch(
-      () => props.maintenance,
-      async () => {
-        demandeTerminee.value = false;
-        await chargerDonneesEtEtapes();
-      }
-    );
-
-    onMounted(async () => {
-      await chargerDonneesEtEtapes();
-      await storeEtape.getTypeActionReal();
-      await storeEtape.getTypeExecution();
-      await storeEtape.getFournisseurs();
-      await storeEtape.getMarques();
-      await storeEtape.getParametreRhtra();
-      await storeEtape.getReferences();
-
-    });
-
-
-// ═══════════════════════════════════════════════════════════════
-// ▸ DIALOG UPLOAD DRAG & DROP (Composant DialogUploadPJ)
-// ═══════════════════════════════════════════════════════════════
-const dialogUpload = ref(false);
-const uploadTargetItem = ref(null);
 
 const openUploadDialog = (item) => {
   uploadTargetItem.value = item;
@@ -1055,106 +463,307 @@ const openUploadDialog = (item) => {
 
 const onFileSelectedFromDialog = ({ item, file }) => {
   if (!item || !file) return;
-  const key = etapeFileKey(item);
-  selectedEtapeFiles.value = { ...selectedEtapeFiles.value, [key]: file };
+  ajouterFichier(item, file);
   erreurFichierEtape.value = "";
   dialogUpload.value = false;
 };
 
-
 // ═══════════════════════════════════════════════════════════════
-// ▸ DÉCODAGE UNIVERSEL DES PJ (hex / base64 / data URL)
+// 7. VALIDATION D'UNE ÉTAPE (PREPA ou REAL)
 // ═══════════════════════════════════════════════════════════════
-const decodeFiche = (ficheData) => {
-  let mimeType = "application/pdf";
-  let byteArray;
 
-  const fromBase64 = (b64) => {
-    const bin = atob(b64);
-    const arr = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    return arr;
-  };
-
-  if (ficheData.startsWith("data:")) {
-    const match = ficheData.match(/^data:(.*?);base64,(.*)$/);
-    if (!match) throw new Error("Data URL invalide");
-    mimeType = match[1];
-    byteArray = fromBase64(match[2]);
-  } else if (/^[0-9A-Fa-f]+$/.test(ficheData) && ficheData.length % 2 === 0) {
-    const hex = ficheData.toUpperCase();
-    if (hex.startsWith("25504446"))       mimeType = "application/pdf";
-    else if (hex.startsWith("FFD8FF"))    mimeType = "image/jpeg";
-    else if (hex.startsWith("89504E47"))  mimeType = "image/png";
-    else if (hex.startsWith("52494646"))  mimeType = "image/webp";
-
-    byteArray = new Uint8Array(ficheData.length / 2);
-    for (let i = 0; i < ficheData.length; i += 2) {
-      byteArray[i / 2] = parseInt(ficheData.substring(i, i + 2), 16);
-    }
-  } else {
-    if (ficheData.startsWith("/9j/"))        mimeType = "image/jpeg";
-    else if (ficheData.startsWith("iVBOR"))  mimeType = "image/png";
-    else if (ficheData.startsWith("UklGR"))  mimeType = "image/webp";
-    else if (ficheData.startsWith("JVBER"))  mimeType = "application/pdf";
-    byteArray = fromBase64(ficheData);
-  }
-
-  return { byteArray, mimeType };
+// Colonne de x_GetRealisationDeadline (DATE_DEBUT, DATE_FIN).
+// La casse de la clé dépend du backend : on la cherche sans tenir compte de la casse.
+const champDeadline = (nom) => {
+  const d = storeEtape.deadLine;
+  if (!d || typeof d !== "object") return null;
+  const cle = Object.keys(d).find((k) => k.toLowerCase() === nom.toLowerCase());
+  return cle ? d[cle] : null;
 };
 
+const avecDeadline = computed(() => TYPES_AVEC_DEADLINE.includes(typeEtapeAValider.value));
+
+// Minimum : DATE_DEBUT renvoyée par getDeadline (aucun repli sur aujourd'hui).
+const dateValidationMin = computed(() =>
+  avecDeadline.value ? dateISO(champDeadline("DATE_DEBUT")) : null
+);
+
+// Maximum : DATE_FIN (pas de limite si elle est vide)
+const dateValidationMax = computed(() =>
+  avecDeadline.value ? dateISO(champDeadline("DATE_FIN")) : null
+);
+const dateSelectionHorsDeadline = computed(() => {
+  if (!dateValidationMax.value || !dateValidationSelectionnee.value) return false;
+  return dayjs(dateValidationSelectionnee.value).isAfter(dayjs(dateValidationMax.value), "day");
+});
+
+const ouvrirDatePickerValidation = async (item, type) => {
+  etapeAValider.value = item;
+  typeEtapeAValider.value = type;
+
+  // Récupère les bornes à chaque ouverture du date picker.
+  if (TYPES_AVEC_DEADLINE.includes(type)) {
+    await storeEtape.getDeadline(getMaintCode());
+  }
+
+  // Date proposée : aujourd'hui, ramenée au minimum autorisé.
+  const min = dayjs(dateValidationMin.value);
+  let selected = dayjs();
+  if (min.isValid() && selected.isBefore(min, "day")) selected = min;
+
+  dateValidationSelectionnee.value = selected.toDate();
+  dialogDateValidation.value = true;
+};
+
+/** Squelette commun : appel store avec fichier, nettoyage, rechargement. */
+const validerAvecFichier = async (loading, item, appelStore) => {
+  const key = etapeFileKey(item);
+  const file = selectedEtapeFiles.value[key];
+  loading.value = true;
+  try {
+    await appelStore(file);
+    if (file) retirerFichier(key);
+    await chargerDonneesEtEtapes(false);
+  } catch (err) {
+    console.error("Erreur lors de la validation :", err);
+  } finally {
+    loading.value = false;
+  }
+};
+
+const validerEtapePrepaAction = async (item, datePrepa) => {
+  const code = getMaintCode();
+  if (!code || !datePrepa) return;
+  await validerAvecFichier(loadingActionPrepa, item, (file) =>
+    storeEtape.validerEtapePrepa(code, item.etape_LIBELLE, datePrepa, file)
+  );
+};
+
+const validerEtapeRealDirect = async (item, dateReal) => {
+  if (!dateReal || !item.action || incomplet(item)) return;
+  const code = getMaintCode();
+  const verif = isVerification(item);
+  const prixSaisi = item.prix === null || item.prix === undefined || item.prix === "" ? null : Number(item.prix);
+
+  await validerAvecFichier(loadingActionReal, item, (file) =>
+    storeEtape.validerEtapeReal(
+      code,
+      {
+        intervReal: item.etape_LIBELLE,
+        action: item.action,
+        exect: item.exect || null,
+        // En VERIFICATION : pas de fournisseur, marque, référence ni prix
+        fournisseur: verif ? null : item.fournisseur || null,
+        marque: verif ? null : item.marque || null,
+        reference: verif ? null : item.reference || null,
+        prix: verif ? null : prixSaisi,
+        dateReal,
+      },
+      file
+    )
+  );
+};
+
+const confirmerValidationEtape = async () => {
+  if (!etapeAValider.value || !dateValidationSelectionnee.value) return;
+  const dateChoisie = dayjs(dateValidationSelectionnee.value).format("YYYY-MM-DD");
+  const estPrepa = ["prepa", "intervention"].includes(typeEtapeAValider.value);
+  const item = etapeAValider.value;
+
+  dialogDateValidation.value = false;
+  await (estPrepa ? validerEtapePrepaAction(item, dateChoisie) : validerEtapeRealDirect(item, dateChoisie));
+
+  etapeAValider.value = null;
+  typeEtapeAValider.value = null;
+};
 
 // ═══════════════════════════════════════════════════════════════
-// ▸ PRÉVISUALISATION DES PJ
+// 8. ÉTAPES DE RÉALISATION : règles de saisie et ajout
 // ═══════════════════════════════════════════════════════════════
-const dialogPJ = ref(false);
-const filePJPreview = ref(null);
-const isImagePJ = ref(false);
-const isPDFPJ = ref(false);
-const loadingPJ = ref(false);
-const nomFichierPJ = ref("piece-jointe");
+
+const actionDe = (item) => String(item.action || "").toUpperCase();
+const isVerification = (item) => actionDe(item) === "VERIFICATION";
+const isRetour = (item) => actionDe(item) === "RETOUR";
+const RemplacementVe = (item) => actionDe(item) === "REMPLACEMENT";
+const RenouvVe = (item) => actionDe(item) === "RENOUVELLEMENT";
+
+// Fournisseur, marque et prix obligatoires pour un remplacement ou un renouvellement
+const requis = (item) => actionDe(item).startsWith("REMPLAC") || RenouvVe(item);
+const incomplet = (item) =>
+  requis(item) && (!item.fournisseur || !item.marque || !(Number(item.prix) > 0));
+
+const onActionChange = (item) => {
+  if (isVerification(item) || isRetour(item)) {
+    item.exect = "INTERNE";
+    item.fournisseur = null;
+    item.marque = null;
+    item.reference = null;
+    item.prix = null;
+  } else if (RenouvVe(item)) {
+    item.exect = "EXTERNE";
+  }
+};
+
+// Contrôle du champ prix
+const prixInvalide = (v) => v !== "" && v !== null && v !== undefined && Number(v) <= 0;
+const bloquerCaracteres = (e) => {
+  if (["-", "+", "e", "E"].includes(e.key)) e.preventDefault();
+};
+const corrigerPrix = (item) => {
+  if (prixInvalide(item.prix)) item.prix = null;
+};
+
+const ouvrirDialogAjoutReal = () => {
+  if (!peutAjouterRealisation.value) return;
+  formAjoutReal.value = formAjoutVide();
+  erreurAjoutReal.value = "";
+  dialogAjoutReal.value = true;
+};
+
+const soumettreAjoutReal = async () => {
+  if (!peutAjouterRealisation.value) {
+    dialogAjoutReal.value = false;
+    return;
+  }
+  const libelle = String(formAjoutReal.value.intervReal ?? "").trim();
+  if (!libelle) {
+    erreurAjoutReal.value = "Le libellé de l'intervention est obligatoire.";
+    return;
+  }
+  const code = getMaintCode();
+  if (!code) {
+    erreurAjoutReal.value = "Code de maintenance introuvable.";
+    return;
+  }
+
+  loadingAjoutReal.value = true;
+  erreurAjoutReal.value = "";
+  try {
+    await storeEtape.ajouterEtapeReal(code, {
+      intervReal: libelle,
+      datePrevu: formAjoutReal.value.datePrevu,
+      action: formAjoutReal.value.action,
+    });
+    dialogAjoutReal.value = false;
+    await chargerDonneesEtEtapes(false);
+  } catch (err) {
+    console.error("Erreur ajout étape REAL :", err);
+    erreurAjoutReal.value = "Erreur lors de l'enregistrement de l'étape de réalisation.";
+  } finally {
+    loadingAjoutReal.value = false;
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════
+// 9. CLÔTURE
+// ═══════════════════════════════════════════════════════════════
+
+const cloturerMaintenance = async () => {
+  const code = getMaintCode();
+  if (!code || code === "-") return;
+
+  loadingCloture.value = true;
+  try {
+    if (await storeEtape.cloturerMaintenance(code)) {
+      demandeTerminee.value = true;
+      dialogConfirmationCloture.value = false;
+      window.location.reload();
+    }
+  } finally {
+    loadingCloture.value = false;
+  }
+};
+
+// ═══════════════════════════════════════════════════════════════
+// 10. PRÉVISUALISATION DES PIÈCES JOINTES
+// ═══════════════════════════════════════════════════════════════
+
+// Type de fichier reconnu d'après les premiers octets
+const SIGNATURES = [
+  ["application/pdf", [0x25, 0x50, 0x44, 0x46]],
+  ["image/jpeg", [0xff, 0xd8, 0xff]],
+  ["image/png", [0x89, 0x50, 0x4e, 0x47]],
+  ["image/webp", [0x52, 0x49, 0x46, 0x46]],
+];
+const EXTENSIONS = {
+  "application/pdf": "pdf",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+const base64ToBytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const hexToBytes = (hex) => Uint8Array.from(hex.match(/../g), (h) => parseInt(h, 16));
+
+
+const deadlineCss = computed(() => {
+  const d = dateValidationMax.value; // "YYYY-MM-DD" (issu de dateISO)
+  if (!d) return "";
+  const cible = `[data-v-date="${d}"]`;
+  const jaune = "rgb(var(--v-theme-warning))";
+  return `
+    .v-btn${cible}, ${cible} .v-btn {
+      border-radius: 50% !important;
+      box-shadow: inset 0 0 0 2px ${jaune} !important;
+    }
+    .v-btn${cible}:not(.v-btn--variant-flat), ${cible} .v-btn:not(.v-btn--variant-flat) {
+      color: ${jaune} !important;
+    }`;
+});
+
+/** Accepte une data URL, de l'hexadécimal ou du base64 ; renvoie les octets et le type MIME. */
+const decodeFiche = (data) => {
+  let bytes;
+  let mime = null;
+
+  if (data.startsWith("data:")) {
+    const match = data.match(/^data:(.*?);base64,(.*)$/);
+    if (!match) throw new Error("Data URL invalide");
+    mime = match[1];
+    bytes = base64ToBytes(match[2]);
+  } else if (/^[0-9A-Fa-f]+$/.test(data) && data.length % 2 === 0) {
+    bytes = hexToBytes(data);
+  } else {
+    bytes = base64ToBytes(data);
+  }
+
+  mime ??= SIGNATURES.find(([, sig]) => sig.every((b, i) => bytes[i] === b))?.[0] ?? "application/pdf";
+  return { bytes, mime };
+};
+
+const isImagePJ = computed(() => mimePJ.value.startsWith("image/"));
+const isPDFPJ = computed(() => mimePJ.value === "application/pdf");
+
+const libererPreview = () => {
+  if (filePJPreview.value) URL.revokeObjectURL(filePJPreview.value);
+  filePJPreview.value = null;
+};
 
 const closePJPreview = () => {
   dialogPJ.value = false;
-  if (filePJPreview.value) {
-    URL.revokeObjectURL(filePJPreview.value);
-    filePJPreview.value = null;
-  }
+  libererPreview();
 };
 
-onBeforeUnmount(() => {
-  if (filePJPreview.value) URL.revokeObjectURL(filePJPreview.value);
-});
+onBeforeUnmount(libererPreview);
 
 const openPJPreview = async (item, fetchPJ) => {
   const code = getMaintCode();
-  const etapeLigne = item.code || item.etape_LIBELLE;
-
+  const etapeLigne = item.etape_LIBELLE;
   if (!code || !etapeLigne) {
     console.error("Données manquantes pour récupérer la PJ");
     return;
   }
 
+  loadingPJ.value = true;
   try {
-    loadingPJ.value = true;
-    const ficheData = await fetchPJ(code, etapeLigne);
-    if (!ficheData) throw new Error("Aucun fichier trouvé");
+    const data = await fetchPJ(code, etapeLigne);
+    if (!data) throw new Error("Aucun fichier trouvé");
 
-    const { byteArray, mimeType } = decodeFiche(ficheData);
-    const blob = new Blob([byteArray], { type: mimeType });
-
-    if (filePJPreview.value) URL.revokeObjectURL(filePJPreview.value);
-
-    filePJPreview.value = URL.createObjectURL(blob);
-    isImagePJ.value = mimeType.startsWith("image/");
-    isPDFPJ.value = mimeType === "application/pdf";
-    const extensionParType = {
-      "application/pdf": "pdf",
-      "image/jpeg": "jpg",
-      "image/png": "png",
-      "image/webp": "webp",
-    };
-    nomFichierPJ.value = `piece-jointe-${String(etapeLigne).replace(/[^a-zA-Z0-9_-]/g, "-")}.${extensionParType[mimeType] || "bin"}`;
+    const { bytes, mime } = decodeFiche(data);
+    libererPreview();
+    filePJPreview.value = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    mimePJ.value = mime;
+    nomFichierPJ.value = `piece-jointe-${String(etapeLigne).replace(/[^a-zA-Z0-9_-]/g, "-")}.${EXTENSIONS[mime] || "bin"}`;
     dialogPJ.value = true;
   } catch (err) {
     console.error("Erreur lors de la récupération du fichier :", err);
@@ -1168,9 +777,7 @@ const openPrepaPJPreview = (item) =>
 
 const openRealPJPreview = (item) =>
   openPJPreview(item, (code, etapeLigne) => storeEtape.fetchEtapeRealPJ(code, etapeLigne));
-
 </script>
-
 
 <template>
   <v-card class="detail-maintenance-card">
@@ -2086,7 +1693,11 @@ const openRealPJPreview = (item) =>
           <div v-else-if="isImagePJ && filePJPreview" class="pj-preview-image-wrap">
             <img :src="filePJPreview" :alt="nomFichierPJ" class="pj-preview-image" />
           </div>
-          <div v-else class="text-center pa-8">Aperçu indisponible pour ce format. <a v-if="filePJPreview" :href="filePJPreview" :download="nomFichierPJ">Télécharger le fichier</a></div>
+          <div v-else class="text-center pa-8">Aperçu indisponible pour ce format. 
+            <a v-if="filePJPreview" 
+            :href="filePJPreview" 
+            :download="nomFichierPJ">Télécharger le fichier</a>
+          </div>
         </v-card-text>
       </v-card>
     </v-dialog>
@@ -2101,21 +1712,15 @@ const openRealPJPreview = (item) =>
             show-adjacent-months
             locale="fr-FR"
             :min="dateValidationMin"
-            :max="dateValidationMax"
             @dblclick="confirmerValidationEtape"
-          >
-            <template #day="{ item, props }">
-              <v-btn
-                v-bind="props"
-                :color="item.isoDate === dateValidationMax ? 'success' : props.color"
-                :variant="item.isoDate === dateValidationMax ? 'flat' : props.variant"
-                :class="{ 'deadline-date': item.isoDate === dateValidationMax }"
-              >
-                {{ item.localized }}
-              </v-btn>
-            </template>
-          </v-date-picker>
+          />
+          <component :is="'style'" v-if="deadlineCss">{{ deadlineCss }}</component>
+            
         </v-card-text>
+        <div v-if="dateSelectionHorsDeadline" class="text-warning d-flex align-center ga-2 px-4 pb-2" role="status">
+          <v-icon color="warning" icon="mdi-alert" />
+          <span>La date choisie dépasse la date prévue : {{ formatDate(dateValidationMax) }}.</span>
+        </div>
         <v-card-actions>
           <v-spacer />
           <v-btn variant="text" @click="dialogDateValidation = false">Annuler</v-btn>
@@ -2391,6 +1996,13 @@ const openRealPJPreview = (item) =>
   font-weight: 600;
   letter-spacing: 0.3px;
   text-transform: none;
+}
+
+.deadline-date {
+  border-radius: 50% !important;
+  background: transparent !important;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--v-theme-warning)) !important;
+  color: rgb(var(--v-theme-warning)) !important;
 }
 
 /* ===== Inputs intégrés directement dans les lignes du tableau REAL ===== */

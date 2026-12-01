@@ -12,15 +12,63 @@ const enregistrer = () => { if (erreur.value || props.loading) return; emit("sav
   <v-dialog :model-value="modelValue" max-width="900" :persistent="loading" @update:model-value="emit('update:modelValue', $event)">
     <v-card class="vehicle-dialog"><header class="dialog-header"><h2>Modifier le véhicule</h2><v-btn icon="mdi-close" variant="text" aria-label="Fermer" :disabled="loading" @click="emit('update:modelValue', false)" /></header><v-divider />
       <v-card-text class="dialog-content"><div class="edit-grid"><div><div class="field-grid">
-        <div class="field-row"><v-icon class="field-icon" icon="mdi-card-account-details-outline"/><v-text-field v-model="form.voiture_IMMAT" label="Immatriculation *" variant="outlined" density="comfortable" /></div>
-        <div class="field-row"><v-icon class="field-icon" icon="mdi-account-outline"/><v-text-field v-model="form.beneficiaire" label="Bénéficiaire" variant="outlined" density="comfortable" /></div>
-        <div class="field-row"><v-icon class="field-icon" icon="mdi-domain"/><v-text-field v-model="form.voiture_MARQUE" label="Marque *" variant="outlined" density="comfortable" /></div>
-        <div class="field-row"><v-icon class="field-icon" icon="mdi-counter"/><v-text-field v-model.number="form.voiture_KM" label="Kilométrage *" type="number" min="0" suffix="km" variant="outlined" density="comfortable" /></div>
-        <div class="field-row"><v-icon class="field-icon" icon="mdi-calendar-outline"/><v-text-field v-model.number="form.voiture_ANNEE" label="Année *" type="number" min="1900" variant="outlined" density="comfortable" /></div>
-        <div class="field-row"><v-icon class="field-icon" icon="mdi-car-outline"/><v-text-field v-model="form.voiture_MODELE" label="Modèle *" variant="outlined" density="comfortable" /></div>
-        <div class="field-row"><v-icon class="field-icon" icon="mdi-check-circle-outline"/><v-select v-model="form.statut" label="État" :items="['Actif','Inactif']" variant="outlined" density="comfortable" /></div>
-      </div></div><label class="image-upload" :class="{'image-upload--filled':form.image}"><img v-if="form.image" :src="form.image" alt="Aperçu du véhicule"/><span v-else class="upload-empty"><v-icon icon="mdi-image-plus-outline" size="34"/><strong>Ajouter une photo du véhicule</strong><small>PNG, JPG ou WEBP</small></span><span class="upload-action"><v-icon icon="mdi-cloud-upload-outline" size="17"/>{{form.image?'Changer la photo':'Importer une image'}}</span><input type="file" accept="image/*" @change="imageChange"/></label></div></v-card-text>
-      <v-divider/><footer class="dialog-footer"><span class="required-note"><span>*</span> Champs obligatoires</span><div><v-btn variant="text" :disabled="loading" @click="emit('update:modelValue', false)">Annuler</v-btn><v-btn color="success" variant="flat" prepend-icon="mdi-content-save-outline" :loading="loading" :disabled="erreur" @click="enregistrer">Enregistrer les modifications</v-btn></div></footer>
+        
+        <div class="field-row"><v-icon class="field-icon" icon="mdi-card-account-details-outline"/>
+          <v-text-field v-model="form.voiture_IMMAT" label="Immatriculation *" variant="outlined" density="comfortable" /></div>
+        
+          <div class="field-row"><v-icon class="field-icon" icon="mdi-account-outline"/>
+          <v-text-field v-model="form.beneficiaire" label="Bénéficiaire" variant="outlined" density="comfortable" /></div>
+       
+          <div class="field-row"><v-icon class="field-icon" icon="mdi-domain"/>
+          <v-text-field v-model="form.voiture_MARQUE" label="Marque *" variant="outlined" density="comfortable" /></div>
+        <div class="field-row"><v-icon class="field-icon" icon="mdi-counter"/>
+          <v-text-field v-model.number="form.voiture_KM" label="Kilométrage *" type="number" min="0" suffix="km" variant="outlined" density="comfortable" /></div>
+        <div class="field-row"><v-icon class="field-icon" icon="mdi-calendar-outline"/>
+          <v-text-field v-model.number="form.voiture_ANNEE" label="Année *" type="number" min="1900" variant="outlined" density="comfortable" /></div>
+        <div class="field-row"><v-icon class="field-icon" icon="mdi-car-outline"/>
+          <v-text-field v-model="form.voiture_MODELE" label="Modèle *" variant="outlined" density="comfortable" /></div>
+        <div class="field-row"><v-icon class="field-icon" icon="mdi-check-circle-outline"/>
+          <v-select v-model="form.statut" label="État" :items="['Actif','Inactif']" variant="outlined" density="comfortable" /></div>
+      </div>
+    </div>
+    <label class="image-upload" :class="{'image-upload--filled':form.image}">
+      <img v-if="form.image" :src="form.image" alt="Aperçu du véhicule"/>
+      <span v-else class="upload-empty">
+        <v-icon icon="mdi-image-plus-outline" size="34"/>
+        <strong>Ajouter une photo du véhicule</strong>
+          <small>PNG, JPG ou WEBP</small>
+        </span>
+        <span class="upload-action">
+          <v-icon icon="mdi-cloud-upload-outline" size="17"/>
+          {{form.image?'Changer la photo':'Importer une image'}}</span>
+          <input type="file" accept="image/*" @change="imageChange"/>
+        </label>
+      </div>
+    </v-card-text>
+    
+      <v-divider/>
+      <footer class="dialog-footer">
+        <span class="required-note">
+          <span>*</span> Champs obligatoires</span>
+          <div>
+            <v-btn variant="text" 
+            :disabled="loading" 
+            @click="emit('update:modelValue', false)"
+            >Annuler
+          </v-btn>
+
+            <v-btn 
+            color="success" 
+            variant="flat" 
+            prepend-icon="mdi-content-save-outline" 
+            :loading="loading" 
+            :disabled="erreur" 
+            @click="enregistrer"
+            >
+            Enregistrer les modifications
+          </v-btn>
+          </div>
+        </footer>
     </v-card>
   </v-dialog>
 </template>

@@ -22,56 +22,55 @@ export const useEtapeStore = defineStore("etapeStore", {
     }),
 
     actions: {
-        //Liste étape preparation -> TABLE ETAPE_LIGNE
-        async getListeEtapes(natureEtape , classFction) {
-            const sessionId = localStorage.getItem("sessionId");
-            const { handleLogout } = useLogout();
+        // async getListeEtapes(natureEtape , classFction) {
+        //     const sessionId = localStorage.getItem("sessionId");
+        //     const { handleLogout } = useLogout();
 
-            this.loading = true;
-            try {
-                const response = await axios.get(
-                    Config.SERVER_URL + "api/getEtapeListe",
-                    {
-                        headers: {
-                            Authorization: sessionId
-                        },
-                        params:{
-                            NATURE: natureEtape,
-                            CLASSIFICATION : classFction
-                        }
-                    }
-                );
-                if (Array.isArray(response.data)) {
-                    this.etapes = response.data.map(
-                        (etp) => ({ ...etp })
-                    );
-                } else if (
-                    response.data &&
-                    Array.isArray(response.data.target)
-                ) {
-                    this.etapes = response.data.target.map(
-                        (etp) => ({ ...etp })
-                    );
-                } else {
-                    this.etapes = [];
-                    console.log(
-                        "Tsisy etape ho an'io type io ao am base fa mande requeten'ise"
-                    );
-                }
-                return this.etapes;
-            } catch (error) {
-                console.error(
-                    "Erreur lors du chargement des demandes :",
-                    error
-                );
-                this.etapes = [];
-                await handleLogout();
-            } finally {
-                this.loading = false;
-            }
-        },
+        //     this.loading = true;
+        //     try {
+        //         const response = await axios.get(
+        //             Config.SERVER_URL + "api/getEtapeListe",
+        //             {
+        //                 headers: {
+        //                     Authorization: sessionId
+        //                 },
+        //                 params:{
+        //                     NATURE: natureEtape,
+        //                     CLASSIFICATION : classFction
+        //                 }
+        //             }
+        //         );
+        //         if (Array.isArray(response.data)) {
+        //             this.etapes = response.data.map(
+        //                 (etp) => ({ ...etp })
+        //             );
+        //         } else if (
+        //             response.data &&
+        //             Array.isArray(response.data.target)
+        //         ) {
+        //             this.etapes = response.data.target.map(
+        //                 (etp) => ({ ...etp })
+        //             );
+        //         } else {
+        //             this.etapes = [];
+        //             console.log(
+        //                 "Tsisy etape ho an'io type io ao am base fa mande requeten'ise"
+        //             );
+        //         }
+        //         return this.etapes;
+        //     } catch (error) {
+        //         console.error(
+        //             "Erreur lors du chargement des demandes :",
+        //             error
+        //         );
+        //         this.etapes = [];
+        //         await handleLogout();
+        //     } finally {
+        //         this.loading = false;
+        //     }
+        // },
 
-        //Liste REALISATION RETO -> TABLE REALISATION
+        //Liste étape preparation -> TABLE ETAPE_LIGNE  makany am COl ETAPE 
 
         async getListePrepaMaint(maintCode){
             if (!maintCode) {
@@ -127,6 +126,8 @@ export const useEtapeStore = defineStore("etapeStore", {
             }
         },
 
+        //Liste REALISATION RETO -> TABLE REALISATION makany am TECHNIQUE
+
         async getListeRealMaint(maintCode){
             if (!maintCode) {
                 console.warn("[getListeRealMaint] maintCode est vide/undefined, appel annulé");
@@ -146,7 +147,6 @@ export const useEtapeStore = defineStore("etapeStore", {
                             MAINT_CODE_REAL : maintCode
                         }
                     }
-
                 );
                 if (Array.isArray(realMD.data)) {
                     this.etapes = realMD.data.map(
@@ -251,8 +251,6 @@ export const useEtapeStore = defineStore("etapeStore", {
                         }
                     }
                 );
-                
-                // console.log("Étape en cours récupérée depuis l'API :", response.data);
 
                 if (response.status === 204 || !response.data) {
                     this.etapeEnCours = null;
@@ -322,6 +320,33 @@ export const useEtapeStore = defineStore("etapeStore", {
             }
         },
 
+        async updatePieceJointe(maintCode,etapeLigne,file = null){
+            const sessionId = localStorage.getItem("sessionId");
+            const dataAlefa =  new Formdata();
+            dataAlefa.append("MAINT_CODE_LIGNE" || "MAINT_CODE_REAL" , maintCode);
+            dataAlefa.append("MAINT_ETAPE_LIGNE" || "MAINT_INTERV_REAL" , etapeLigne);
+            if (file) dataAlefa.append("file" , file , file.name);
+
+            this.loading = true;
+            try {
+                const update = await axios.put(
+                    Config.SERVER_URL + "api/updatePJ",
+                    dataAlefa,
+                    {
+                        headers: {Authorization : sessionId}
+                    }
+                );
+                return update.data;
+            } catch (error) {
+                 console.error("Erreur lors de la validation PREPA :", error);
+                if (error.response?.status === 401) {
+                    await handleLogout();
+                }
+                throw error;
+            }finally {
+                this.loading = false;
+            }
+        },
 
 
 
@@ -759,13 +784,12 @@ export const useEtapeStore = defineStore("etapeStore", {
         },
 
 
-        async getDeadline(maintCode, etapeLigne) {
-            if (!maintCode || !etapeLigne) {
-                console.warn("[getDeadline] maintCode ou etapeLigne manquant, appel annulé");
+        async getDeadline(maintCode) {
+            if (!maintCode) {
+                console.warn("[getDeadline] maintCode absent, appel annulé");
                 this.deadLine = null;
                 return null;
             }
-
             const sessionId = localStorage.getItem("sessionId");
             const { handleLogout } = useLogout();
             this.loading = true;
@@ -775,8 +799,7 @@ export const useEtapeStore = defineStore("etapeStore", {
                     {
                         headers: { Authorization: sessionId },
                         params: {
-                            MAINT_CODE: maintCode,
-                            ETAPE_LIGNE: etapeLigne,
+                            MAINT_CODE: maintCode
                         },
                     }
                 );

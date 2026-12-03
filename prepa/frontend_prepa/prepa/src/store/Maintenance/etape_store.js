@@ -70,6 +70,11 @@ export const useEtapeStore = defineStore("etapeStore", {
         //     }
         // },
 
+
+
+
+
+
         //Liste étape preparation -> TABLE ETAPE_LIGNE  makany am COl ETAPE 
 
         async getListePrepaMaint(maintCode){
@@ -712,8 +717,7 @@ export const useEtapeStore = defineStore("etapeStore", {
                         (mrkp) => ({ ...mrkp })
                     );
                 } else if (
-                    refefff.data &&
-                    Array.isArray(refefff.data.target)
+                    refefff.data && Array.isArray(refefff.data.target)
                 ) {
                     this.reference = refefff.data.target.map(
                         (mrkp) => ({ ...mrkp })
@@ -721,7 +725,7 @@ export const useEtapeStore = defineStore("etapeStore", {
                 } else {
                     this.reference = [];
                     console.log(
-                        "TSISY Marques ao am base fa mande requeten'ise"
+                        "TSISY references ao am base fa mande requeten'ise"
                     );
                 }
                 return this.reference;
@@ -822,6 +826,45 @@ export const useEtapeStore = defineStore("etapeStore", {
             }
         },
 
+         async getDateMax (maintCode){
+             if (!maintCode) {
+                console.warn("[DateConfirmationMAX] maintCode absent, appel annulé");
+                this.dateMAX = null;
+                return null;
+            }
+            const sessionId = localStorage.getItem("sessionId");
+            const { handleLogout } = useLogout();
+
+              this.loading = true;
+              try {
+              const response = await axios.get(Config.SERVER_URL + "api/getMaxTechnique" , 
+                    {
+                        headers: {Authorization : sessionId },
+                        params : {
+                            MAINT_CODE : maintCode
+                        },
+                    }
+                );
+                let data = response.data;
+                if (data?.target !== undefined) data = data.target;
+                if (Array.isArray(data)) data = data[0] ?? null;
+
+                this.dateMAX = data;
+                return this.dateMAX;
+              } catch (error) {
+                console.error("Erreur lors de la récupération de la dateMAX :", error);
+                this.dateMAX = null;
+                if (error.response?.status === 401) {
+                    await handleLogout();
+                }
+                return null;
+            } finally {
+                this.loading = false;
+            }
+            
+        },
+
+
 
 
         async upadeTypeMaintenance(payload) {
@@ -878,6 +921,72 @@ export const useEtapeStore = defineStore("etapeStore", {
             }
         },
 
+        async DeleteDate(maintCode,etapeLigne){
+            const sessionId = localStorage.getItem("sessionId");
+            const { handleLogout } = useLogout();
+
+              this.loading = true;
+              try {
+              const response = await axios.post(
+                Config.SERVER_URL + "api/DeleteDate" ,null, 
+                    {
+                        params : {
+                            MAINT_CODE : maintCode,
+                            MAINT_ETAPE_LIGNE : etapeLigne,
+                        },
+                        headers: {Authorization : sessionId },
+                    }
+                );
+                console.log(response.data);
+                
+              } catch (error) {
+                console.error("Erreur de DELETE de la date :", error);
+                if (error.response?.status === 401) {
+                    await handleLogout();
+                }
+                return null;
+            } finally {
+                this.loading = false;
+            }
+            
+        },
+
+
+        async refuserDemande(demandeCode,typeRefus,descRefus) {
+                    const sessionId = localStorage.getItem("sessionId");
+                    const { handleLogout } = useLogout();
+        
+                    this.loading = true;
+        
+                    try {
+                        const response = await axios.post(
+                            Config.SERVER_URL + "api/refuser",
+                            null,
+                            {
+                                params: {   
+                                    demandeCode ,
+                                    typeRefus,
+                                    descRefus},
+                                headers: { Authorization: sessionId }
+                            }
+                        );
+                        await this.fetchDemandes();
+                        return response.data;
+                    } catch (error) {
+                        console.error("Erreur lors de la suppression de la demande :", error);
+                        if (error.response?.status === 401) {
+                            await handleLogout();
+                            alert("Vous avez été déconnecté")
+                        }
+                        throw error;
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+
+
+
+       
         
 
 

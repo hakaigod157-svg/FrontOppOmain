@@ -3,6 +3,7 @@ import { ref, onMounted, computed, watch, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import TableVirtuelle from "@/components/mecano/TableVirtuelle.vue";
+import FilterRadioCard from "@/components/mecano/UI/FilterRadioCard.vue";
 import TypeMaintenanceSelector from "@/components/mecano/Demande/TypeMaintenanceSelector.vue";
 import FormDialog from "@/components/mecano/Demande/FormDialog.vue";
 import EditDialog from "@/components/mecano/Demande/EditDialog.vue";
@@ -16,6 +17,8 @@ import { maintStore } from "@/store/Maintenance/maintenance_store";
 import { getMaintenanceTypeColor } from "@/utils/maintenanceTypeColor";
 
 const searchQuery = ref("");
+const typeFilter = ref("");
+const statusFilter = ref("");
 const route = useRoute();
 const router = useRouter();
 const store = useDemandeMaintenance();
@@ -160,6 +163,35 @@ const getStatusText = (item) => {
   if (etat === 2) return "EN COURS";
   return item?.statut || "ATTENTE VALIDATION";
 };
+
+const demandeStatuses = [
+  { title: "EN COURS", value: "EN COURS" },
+  { title: "ATTENTE VALIDATION", value: "ATTENTE VALIDATION" },
+  { title: "REFUSÉE", value: "REFUSÉE" },
+  { title: "TERMINÉE", value: "TERMINÉE" },
+];
+
+const getTypeLabel = (entry) =>
+  String(entry?.enum_CODE ?? entry?.ENUM_CODE ?? entry?.enum_code ?? entry ?? "").trim();
+
+const demandeTypes = computed(() => [...new Set(
+  (store.typeMaintenance || [])
+    .map(getTypeLabel)
+    .filter(Boolean)
+)].sort((a, b) => a.localeCompare(b)));
+const demandeTypeOptions = computed(() => [
+  { label: "Tous", value: "" },
+  ...demandeTypes.value.map((type) => ({ label: type, value: type })),
+]);
+const demandeStatusOptions = [
+  { label: "Tous", value: "" },
+  ...demandeStatuses.map(({ title, value }) => ({ label: title, value })),
+];
+
+const demandesFiltrees = computed(() => (store.demandes || []).filter((item) =>
+  (!typeFilter.value || item.demande_TYPE === typeFilter.value) &&
+  (!statusFilter.value || getStatusText(item) === statusFilter.value)
+));
 
 const getStatusCellStyle = (item) => {
   const s = String(getStatusText(item) || "").toUpperCase().trim();
@@ -360,12 +392,14 @@ onMounted(async () => {
         clearable
         class="search"
       />
+      <FilterRadioCard v-model="typeFilter" title="Type" icon="mdi-wrench-outline" :options="demandeTypeOptions" />
+      <FilterRadioCard v-model="statusFilter" title="État" icon="mdi-list-status" :options="demandeStatusOptions" />
     </div>
 
     <!-- Table -->
     <TableVirtuelle
       :headers="headersDemandes"
-      :items="store.demandes"
+      :items="demandesFiltrees"
       :maintenance-types="store.typeMaintenance"
       :search="searchQuery"
       :highlighted-demand-code="demandeClignotante"
@@ -506,14 +540,18 @@ onMounted(async () => {
 
 .demandes__toolbar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 4px;
 }
 
 .search {
   max-width: 420px;
+  flex: 1 1 300px;
+  margin-right: auto;
   font-size: 0.875rem;
 }
-
 
 .search :deep(.v-field) {
   border-radius: 4px;

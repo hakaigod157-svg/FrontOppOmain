@@ -133,6 +133,10 @@ chargerTypes();
         />
         <span class="types-count">{{ types.length }} type(s)</span>
       </div>
+      <div style="padding: 15px;">
+        Selectionner un type de Maintenance pour consulter les étapes qui lui sont associées
+      </div>
+      <v-spacer/>
       <TableVirtuelle
         :headers="headers"
         :items="types"

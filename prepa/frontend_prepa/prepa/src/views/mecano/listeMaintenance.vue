@@ -2,6 +2,7 @@
 import { ref, onMounted, computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import TableVirtuelle from "@/components/mecano/TableVirtuelle.vue";
+import FilterRadioCard from "@/components/mecano/UI/FilterRadioCard.vue";
 import DetailMaintenance from "@/components/mecano/Maintenance/DetailMaintenance.vue";
 import { maintStore } from "@/store/Maintenance/maintenance_store";
 import { useEtapeStore } from "@/store/Maintenance/etape_store";
@@ -9,6 +10,8 @@ import { useDemandeMaintenance } from "@/store/Maintenance/demande_store";
 import { getMaintenanceTypeColor } from "@/utils/maintenanceTypeColor";
 
 const searchQuery = ref("");
+const typeFilter = ref("");
+const statusFilter = ref("");
 const loading = ref(false);
 const storeMtnce = maintStore();
 const storeEtape = useEtapeStore();
@@ -66,15 +69,42 @@ const getStatusText = (item) => {
   return item.statut || "ATTENTE VALIDATION";
 };
 
+const maintenanceStatuses = [
+  { title: "EN COURS", value: "EN COURS" },
+  { title: "TERMINÉE", value: "TERMINÉE" },
+];
+
+const getTypeLabel = (entry) =>
+  String(entry?.enum_CODE ?? entry?.ENUM_CODE ?? entry?.enum_code ?? entry ?? "").trim();
+
+const maintenanceTypes = computed(() => [...new Set(
+  (demandeStore.typeMaintenance || [])
+    .map(getTypeLabel)
+    .filter(Boolean)
+)].sort((a, b) => a.localeCompare(b)));
+const maintenanceTypeOptions = computed(() => [
+  { label: "Tous", value: "" },
+  ...maintenanceTypes.value.map((type) => ({ label: type, value: type })),
+]);
+const maintenanceStatusOptions = [
+  { label: "Tous", value: "" },
+  ...maintenanceStatuses.map(({ title, value }) => ({ label: title, value })),
+];
+
+const maintenancesFiltrees = computed(() => (storeMtnce.maintnces || []).filter((item) =>
+  (!typeFilter.value || item.maint_TYPE === typeFilter.value) &&
+  (!statusFilter.value || getStatusText(item) === statusFilter.value)
+));
+
 const getStatusCellStyle = (item) => {
   const s = String(item?.statut || "").toUpperCase().trim();
 
-  if (s.includes("REFUS") || s.includes("ANNUL")) {
-    return {
-      backgroundColor: "#fee2e2",
-      color: "#991b1b",
-    };
-  }
+  // if (s.includes("REFUS") || s.includes("ANNUL")) {
+  //   return {
+  //     backgroundColor: "#fee2e2",
+  //     color: "#991b1b",
+  //   };
+  // }
   if (
     s.includes("TERMIN") ||
     s.includes("CLOTUR") ||
@@ -146,9 +176,7 @@ const chargerMaintenances = async () => {
               null;
           }
         }
-      } else if (etat === 3) {
-        item.statut = "REFUSÉE";
-      } else {
+      }  else {
         item.statut = "ATTENTE VALIDATION";
       }
     })
@@ -161,7 +189,7 @@ onMounted(async () => {
   if (!requestedCode) return;
 
   const maintenance = storeMtnce.maintnces.find((item) =>
-    String(item.maint_CODE || item.MAINT_CODE || "") === requestedCode
+    String(item.maint_CODE || "") === requestedCode
   );
   if (maintenance) {
     selectedMaintenance.value = maintenance;
@@ -212,13 +240,15 @@ const voir = (item) => {
         clearable
         class="search"
       />
+      <FilterRadioCard v-model="typeFilter" title="Type" icon="mdi-wrench-outline" :options="maintenanceTypeOptions" />
+      <FilterRadioCard v-model="statusFilter" title="État" icon="mdi-list-status" :options="maintenanceStatusOptions" />
     
   </div>
 
     <!-- Table -->
     <TableVirtuelle
       :headers="headersMaintenance"
-      :items="storeMtnce.maintnces"
+      :items="maintenancesFiltrees"
       :maintenance-types="demandeStore.typeMaintenance"
       :search="searchQuery"
       :loading="loading || storeMtnce.loading"
@@ -297,7 +327,15 @@ const voir = (item) => {
 
 .maintenances__toolbar {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 4px;
+}
+
+.search {
+  flex: 1 1 300px;
+  margin-right: auto;
 }
 
 .search {

@@ -53,7 +53,7 @@ defineEmits(['login'])
 }
 
 .app-header__login:focus-visible {
-  outline: 2px solid var(--color-primary, #2e7d32);
+  outline: 2px solid var(--color-primary, #1b5e20);
   outline-offset: 4px;
   border-radius: var(--radius-sm, 8px);
 }

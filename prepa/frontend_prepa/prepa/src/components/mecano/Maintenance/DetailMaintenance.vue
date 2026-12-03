@@ -63,6 +63,7 @@ const tab = ref("prepa");
 const loadingEtapes = ref(false);
 const loadingActionPrepa = ref(false);
 const loadingActionReal = ref(false);
+const loadingDateMax = ref(false);
 const loadingCloture = ref(false);
 const demandeTerminee = ref(false);
 const dialogConfirmationCloture = ref(false);
@@ -324,6 +325,7 @@ const listEtape = async () => {
   try {
     const rows = await storeEtape.getListePrepaMaint(code);
     etapesPrepa.value = (Array.isArray(rows) ? rows : []).map((r, index) => {
+      const dateVald = r.maint_ETAPE_REEL;
       const etat = Number(r.maint_ETAPE_ETAT);
       return {
         ligne_NUMERO: index + 1,
@@ -513,6 +515,32 @@ const ouvrirDatePickerValidation = async (item, type) => {
 
   dateValidationSelectionnee.value = selected.toDate();
   dialogDateValidation.value = true;
+};
+
+const cloturerInterventionAvecDateMax = async (item) => {
+  if (!item) return;
+
+  loadingDateMax.value = true;
+  erreurFichierEtape.value = "";
+  try {
+    const dateMax = await storeEtape.getDateMax(getMaintCode());
+    const dateIso = dateISO(dateMax);
+    if (!dateIso) {
+      erreurFichierEtape.value = "La date maximale de l'intervention est indisponible.";
+      return;
+    }
+
+    // Réutilise la confirmation habituelle, en lui donnant directement la date API.
+    etapeAValider.value = item;
+    typeEtapeAValider.value = "intervention";
+    dateValidationSelectionnee.value = dayjs(dateIso).toDate();
+    await confirmerValidationEtape();
+  } catch (error) {
+    console.error("Erreur lors de la clôture de l'intervention :", error);
+    erreurFichierEtape.value = "La clôture de l'intervention a échoué.";
+  } finally {
+    loadingDateMax.value = false;
+  }
 };
 
 /** Squelette commun : appel store avec fichier, nettoyage, rechargement. */
@@ -1459,8 +1487,9 @@ const openRealPJPreview = (item) =>
                 variant="flat"
                 class="px-5 font-weight-bold closure-control"
                 prepend-icon="mdi-check"
-                :loading="loadingActionPrepa"
-                @click="ouvrirDatePickerValidation(etapeTechnique, 'intervention')"
+                :loading="loadingDateMax || loadingActionPrepa"
+                :disabled="loadingDateMax || loadingActionPrepa"
+                @click="cloturerInterventionAvecDateMax(etapeTechnique)"
               >
                 Clôturer intervention
               </v-btn>

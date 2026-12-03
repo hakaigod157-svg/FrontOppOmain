@@ -222,7 +222,10 @@ export const useDemandeMaintenance = defineStore("demandeMaintenance", {
                     Config.SERVER_URL + "api/refuser",
                     null,
                     {
-                        params: { demandeCode ,typeRefus,descRefus},
+                        params: {   
+                            demandeCode ,
+                            typeRefus,
+                            descRefus},
                         headers: { Authorization: sessionId }
                     }
                 );

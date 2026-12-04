@@ -5,7 +5,6 @@ import MaintenanceDetail from "./MaintenanceDetail.vue";
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   dateLabel: { type: String, default: "" },
-  hourLabel: { type: String, default: "" },
   maintenances: { type: Array, default: () => [] },
   canJumpToDay: { type: Boolean, default: true }
 });
@@ -33,7 +32,7 @@ const emit = defineEmits(["update:modelValue", "open-day", "open-maintenance"]);
           <v-icon color="primary" class="mr-2">mdi-calendar-clock</v-icon>
         </template>
         <v-card-title class="text-subtitle-1 font-weight-bold">
-          Détail du créneau
+          Détail de la journée
         </v-card-title>
       </v-card-item>
 
@@ -42,13 +41,6 @@ const emit = defineEmits(["update:modelValue", "open-day", "open-maintenance"]);
           <div class="text-caption text-medium-emphasis">Date sélectionnée</div>
           <div class="text-body-1 font-weight-bold text-capitalize">
             {{ dateLabel }}
-          </div>
-        </div>
-
-        <div v-if="hourLabel" class="mb-4">
-          <div class="text-caption text-medium-emphasis">Plage horaire</div>
-          <div class="text-body-1 font-weight-bold">
-            {{ hourLabel }}
           </div>
         </div>
 
@@ -62,7 +54,7 @@ const emit = defineEmits(["update:modelValue", "open-day", "open-maintenance"]);
         >
           <strong>Aucune maintenance planifiée.</strong>
           <div class="text-caption">
-            Ce créneau est actuellement libre dans le calendrier de l'atelier.
+            Cette journée est actuellement libre dans le calendrier de l'atelier.
           </div>
         </v-alert>
 

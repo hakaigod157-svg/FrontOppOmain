@@ -1,24 +1,29 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { maintStore } from "@/store/Maintenance/maintenance_store";
-import { useEtapeStore } from "@/store/Maintenance/etape_store";
+import { useCalendarStore } from "@/store/Maintenance/calendrier_store";
 import { useDemandeMaintenance } from "@/store/Maintenance/demande_store";
 import { getMaintenanceTypeColor } from "@/utils/maintenanceTypeColor";
+import {
+  ajouterJours,
+  dateSansHeure,
+  FORMATTERS,
+  formaterDateComplete,
+  formaterPeriodeSemaine,
+  indiceJourSemaine,
+  numeroSemaine,
+  memeJour,
+  lireDateDuChamp,
+  debutSemaine,
+  dateVersChamp
+} from "@/utils/calendarDates";
 import VueJour from "@/components/mecano/Calendrier/VueJour.vue";
 import VueMois from "@/components/mecano/Calendrier/VueMois.vue";
 import VueSemaine from "@/components/mecano/Calendrier/VueSemaine.vue";
 import SlotDialog from "@/components/mecano/Calendrier/SlotDialog.vue";
 import CalendarLegend from "@/components/mecano/Calendrier/CalendarLegend.vue";
 
-// ====================================================
-// 1. CONFIGURATION
-// Pour étendre le calendrier, on ajoute une ligne ici
-// (filtre, classification, source d'étapes).
-// ====================================================
-
-// Heures affichées dans les vues semaine et jour (07:00 à 19:00)
-const HOURS = Array.from({ length: 13 }, (_, index) => index + 7);
+// Paramètres visibles par l'utilisateur et correspondance des données.
 
 const WEEK_DAYS = [
   "Lundi",
@@ -26,13 +31,12 @@ const WEEK_DAYS = [
   "Mercredi",
   "Jeudi",
   "Vendredi",
-  "Samedi",
-  "Dimanche"
+  "Samedi"
+  // "Dimanche"
 ];
 
 const CLOCK_INTERVAL_MS = 60000;
 const REFRESH_INTERVAL_MS = 60000;
-const MONTH_GRID_SIZE = 42;
 
 const MAINTENANCE_FILTERS = [
   {
@@ -41,361 +45,50 @@ const MAINTENANCE_FILTERS = [
     predicate: (maintenance) =>
       maintenance.steps.some((step) => !step.isComplete)
   },
-  { title: "Toutes les maintenances", value: "all", predicate: () => true }
+  { title: "Totalité ", value: "all", predicate: () => true }
 ];
 
-const CLASSIFICATION_STYLES = [
-  { match: "PREVENT", icon: "mdi-shield-check" },
-  { match: "PANN" || "DIAG" || "ACC", icon: "mdi-wrench" },
-  { match: "VISIT", icon: "mdi-alert-circle" },
-  { match: "ASS", icon: "mdi-tire" }
-];
-const FALLBACK_CLASSIFICATION_ICON = "mdi-car-wrench";
-
-const STATUS_LABELS = [
-  ["isComplete", "Terminée"],
-  ["isNotInProgress", "Arrêtée après validation"],
-  ["isUnselected", "Nouvelle demande non sélectionnée"]
-];
-const DEFAULT_STATUS_LABEL = "En cours";
-
-const STEP_SOURCES = {
-  preparation: {
-    nature: "Préparation",
-    dateFields: ["maint_ETAPE_PREVU", "MAINT_ETAPE_PREVU"],
-    labelFields: ["maint_ETAPE_LIGNE", "MAINT_ETAPE_LIGNE"],
-    isSelected: (step) => Number(step.maint_ETAPE_ETAT) === 1,
-    isComplete: (step) => Number(step.maint_ETAPE_ETAT) === 2
-  },
-  realization: {
-    nature: "Réalisation",
-    dateFields: ["maint_DATE_PREVU", "MAINT_DATE_PREVU"],
-    labelFields: ["maint_INTERV_REAL", "MAINT_INTERV_REAL"],
-    isSelected: () => false, // déterminé plus bas (prochaine étape à faire)
-    isComplete: (step) => Boolean(step.maint_DATE_REAL)
-  }
-};
-
-// ====================================================
-// 2. DATES
-// ====================================================
-const makeFormatter = (options) => new Intl.DateTimeFormat("fr-FR", options);
-
-const FORMATTERS = {
-  full: makeFormatter({
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric"
-  }),
-  monthYear: makeFormatter({ month: "long", year: "numeric" }),
-  monthShort: makeFormatter({ month: "short" }),
-  weekdayShort: makeFormatter({ weekday: "short" }),
-  dayMonthShort: makeFormatter({ day: "numeric", month: "short" }),
-  dayMonthYearShort: makeFormatter({
-    day: "numeric",
-    month: "short",
-    year: "numeric"
-  })
-};
-
-const formatDateFull = (date) => FORMATTERS.full.format(date);
-const formatHour = (hour) => `${String(hour).padStart(2, "0")}:00`;
-
-const HOUR_SLOTS = HOURS.map((hour) => ({ value: hour, label: formatHour(hour) }));
-
-const dateOnly = (value) => {
-  if (!value) return null;
-
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime())
-      ? null
-      : new Date(value.getFullYear(), value.getMonth(), value.getDate());
-  }
-
-  const text = String(value).trim();
-
-  const iso = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
-
-  const french = text.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
-  if (french) {
-    return new Date(Number(french[3]), Number(french[2]) - 1, Number(french[1]));
-  }
-
-  const parsed = new Date(text);
-  return Number.isNaN(parsed.getTime()) ? null : dateOnly(parsed);
-};
-
-const isSameDay = (first, second) => {
-  if (!first || !second) return false;
-  const a = new Date(first);
-  const b = new Date(second);
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-};
-
-const addDays = (date, amount) => {
-  const result = new Date(date);
-  result.setDate(result.getDate() + amount);
-  return result;
-};
-
-/** Index du jour avec Lundi = 0 et Dimanche = 6. */
-const getIsoDayIndex = (date) => (date.getDay() + 6) % 7;
-
-/** Lundi (à minuit) de la semaine contenant `date`. */
-const startOfWeek = (date) => {
-  const result = addDays(date, -getIsoDayIndex(date));
-  result.setHours(0, 0, 0, 0);
-  return result;
-};
-
-const getIsoWeekNumber = (date) => {
-  const target = new Date(date);
-  target.setHours(0, 0, 0, 0);
-  target.setDate(target.getDate() + 4 - (target.getDay() || 7));
-  const yearStart = new Date(target.getFullYear(), 0, 1);
-  return Math.ceil(((target - yearStart) / 86400000 + 1) / 7);
-};
-
-/** "2 – 8 novembre 2026" ou "28 oct. – 3 nov. 2026" */
-const formatWeekRange = (weekStart) => {
-  const weekEnd = addDays(weekStart, 6);
-  const sameMonth =
-    weekStart.getMonth() === weekEnd.getMonth() &&
-    weekStart.getFullYear() === weekEnd.getFullYear();
-
-  if (sameMonth) {
-    return `${weekStart.getDate()} – ${weekEnd.getDate()} ${FORMATTERS.monthYear.format(weekStart)}`;
-  }
-
-  return `${FORMATTERS.dayMonthShort.format(weekStart)} – ${FORMATTERS.dayMonthYearShort.format(weekEnd)}`;
-};
-
-// <input type="date"> <-> Date
-const toInputValue = (date) => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-};
-
-const parseInputValue = (value) => {
-  if (!value) return null;
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-};
-
-// ====================================================
-// 3. RÈGLES MÉTIER DES MAINTENANCES
-// ====================================================
-const pickFirst = (source, fields) =>
-  fields.map((field) => source[field]).find((value) => value != null);
-
-const getClassificationIcon = (classification = "") => {
-  const normalized = String(classification).toUpperCase();
-  const known = CLASSIFICATION_STYLES.find(({ match }) =>
-    normalized.includes(match)
-  );
-  return known?.icon ?? FALLBACK_CLASSIFICATION_ICON;
-};
-
-/** Transforme les étapes brutes d'une source en étapes normalisées, triées. */
-const buildStepPlan = (rawSteps, source) =>
-  (rawSteps || [])
-    .map((raw, index) => {
-      const order = pickFirst(raw, [
-        "maint_ETAPE_ORDRE",
-        "MAINT_ETAPE_ORDRE",
-        "maint_ORDRE_REAL",
-        "MAINT_ORDRE_REAL",
-        "maint_ORDRE",
-        "MAINT_ORDRE",
-        "ORDRE",
-        "ordre"
-      ]);
-      const plannedDate = dateOnly(pickFirst(raw, source.dateFields));
-      return {
-        date: plannedDate,
-        label:
-          source.labelFields.map((field) => raw[field]).find(Boolean) ||
-          "Étape à préciser",
-        nature: source.nature,
-        sourceIndex: index,
-        sourceOrder:
-          order == null || String(order).trim() === "" ? NaN : Number(order),
-        isSelected: source.isSelected(raw),
-        isComplete: source.isComplete(raw)
-      };
-    })
-    .sort((first, second) => {
-      const hasOrder =
-        Number.isFinite(first.sourceOrder) &&
-        Number.isFinite(second.sourceOrder);
-      if (hasOrder && first.sourceOrder !== second.sourceOrder) {
-        return first.sourceOrder - second.sourceOrder;
-      }
-      return first.sourceIndex - second.sourceIndex;
-    });
-
-/** Construit { startDate, endDate, steps } ou null si aucune date exploitable. */
-const buildSchedule = ({ preparation, realization, dateCreationMaint }) => {
-  const allPrepSteps = buildStepPlan(preparation, STEP_SOURCES.preparation);
-  const allRealSteps = buildStepPlan(realization, STEP_SOURCES.realization);
-  allPrepSteps.forEach((step, index) => {
-    step.order = index + 1;
-  });
-  allRealSteps.forEach((step, index) => {
-    step.order = allPrepSteps.length + index + 1;
-  });
-  const prepPlan = allPrepSteps.filter((step) => step.date);
-  const realPlan = allRealSteps.filter((step) => step.date);
-
-  const firstStepDate = (steps) =>
-    steps.reduce(
-      (first, step) => (!first || step.date < first ? step.date : first),
-      null
-    );
-  const lastStepDate = (steps) =>
-    steps.reduce(
-      (last, step) => (!last || step.date > last ? step.date : last),
-      null
-    );
-
-  // Les dates prévues des étapes sont des échéances. La maintenance commence
-  // à sa création/confirmation ; les anciennes données sans cette date gardent
-  // le repli sur leur première étape planifiée.
-  const startDate =
-    dateOnly(dateCreationMaint) ??
-    firstStepDate(prepPlan) ??
-    firstStepDate(realPlan);
-  if (!startDate) return null;
-
-  const endDate = lastStepDate(realPlan) ?? lastStepDate(prepPlan);
-  if (!endDate) return null;
-
-  // Une fois la préparation terminée, la prochaine réalisation devient l'étape en cours.
-  if (prepPlan.every((step) => step.isComplete)) {
-    const next = realPlan.find((step) => !step.isComplete);
-    if (next) next.isSelected = true;
-  }
-
-  return {
-    startDate,
-    endDate: endDate < startDate ? startDate : endDate,
-    steps: [...prepPlan, ...realPlan].sort((a, b) => a.date - b.date)
-  };
-};
-
-const computeStatus = (steps, demand) => {
-  const hasSteps = steps.length > 0;
-  const isComplete = hasSteps && steps.every((step) => step.isComplete);
-  const isInProgress = steps.some((step) => step.isSelected);
-  const isNotInProgress =
-    hasSteps && steps.some((step) => step.isComplete) && !isInProgress;
-
-  const demandStatus = Number(demand?.demande_ETAT );
-  const hasNoActiveStep =
-    hasSteps && steps.every((step) => !step.isSelected && !step.isComplete);
-  const isUnselected = !isComplete && (demandStatus === 1 || hasNoActiveStep);
-
-  return { isComplete, isInProgress, isNotInProgress, isUnselected };
-};
-
-const getStatusLabel = (maintenance) =>
-  STATUS_LABELS.find(([flag]) => maintenance[flag])?.[1] ?? DEFAULT_STATUS_LABEL;
-
-const getMaintenanceTitle = (item) =>
+const titreMaintenance = (item) =>
   `${item.vehicle || item.code} · ${item.type || item.classification || "Maintenance"}`;
 
-const getVehicleNumber = (maintenance, demand) =>
-  maintenance.maint_VOITURE ||
-  maintenance.maint_NUMVOITURE ||
-  demand?.demande_VOITURE ||
-  "";
-
-const getDemandCode = (demand) =>
-  String(demand.demande_CODE);
-
-const getMaintenanceDemandCode = (maintenance) =>
-  String(maintenance.maint_DEMANDE);
-
-const buildMaintenanceEvent = ({ maintenance, code, schedule, demand }) => {
-  const classification = maintenance.maint_CLASSIFICATION;
-  const color = getMaintenanceTypeColor(
-    maintenance.maint_TYPE,
-    demandeStore.typeMaintenance
-  );
-  const icon = getClassificationIcon(classification);
-
-  return {
-    id: code,
-    code,
-    ...schedule,
-    classification,
-    type: maintenance.maint_TYPE,
-    vehicle: getVehicleNumber(maintenance, demand),
-    ...computeStatus(schedule.steps, demand),
-    color,
-    icon
-  };
-};
-
 // ---------- Projection d'un événement sur un jour donné ----------
-const isActiveOn = (event, day) =>
+const estActiveLe = (event, day) =>
   event.steps.some((step) => step.date.getTime() === day.getTime());
 
-const getStepsForDate = (event, day) => {
-  const time = day.getTime();
-  const exact = event.steps.filter((step) => step.date.getTime() === time);
-  if (exact.length) return exact;
+const formaterDateBulle = new Intl.DateTimeFormat("fr-FR", {
+  day: "2-digit",
+  month: "short"
+});
 
-  const fallback =
-    event.steps.find((step) => step.date.getTime() >= time) ?? event.steps[event.steps.length - 1];
-  return fallback ? [fallback] : [];
-};
-
-/** Événement enrichi pour un jour : libellés prêts à afficher par les composants. */
-const projectOnDate = (event, day) => {
-  const steps = getStepsForDate(event, day);
-  const isStepComplete = steps.length > 0 && steps.every((step) => step.isComplete);
+/** Prépare les libellés affichés dans une bulle et dans le détail du jour. */
+const afficherEvenementDuJour = (event, day) => {
+  const etape = event.steps[0];
+  const date = formaterDateBulle.format(day);
 
   return {
     ...event,
-    title: getMaintenanceTitle(event),
-    // Dans un créneau, le statut décrit l'étape affichée, pas l'ensemble
-    // de la maintenance qui peut encore avoir des étapes à venir.
-    statusLabel: isStepComplete ? "Terminée" : getStatusLabel(event),
-    period: `${formatDateFull(event.startDate)} – ${formatDateFull(event.endDate)}`,
-    stepLabel: steps.length
-      ? steps.map((step) => `${step.nature} : ${step.label}`).join(" · ")
-      : "Maintenance planifiée",
-    stepOrder: steps.length
-      ? steps.map((step) => step.order).filter(Number.isFinite).join(" / ")
-      : "",
-    isStepComplete,
-    isStepInProgress: steps.some((step) => step.isSelected)
+    title: titreMaintenance(event),
+    statusLabel: "En cours",
+    period: `${formaterDateComplete(event.startDate)} – ${formaterDateComplete(event.endDate)}`,
+    stepLabel: etape.label,
+    detailsLabel: `${event.vehicle} · ${date} · ${event.type}`,
+    stepOrder: String(etape.order),
+    isStepComplete: false,
+    isStepInProgress: true
   };
 };
 
-// ====================================================
-// 4. CHARGEMENT DES DONNÉES
-// ====================================================
-const maintenanceStore = maintStore();
-const etapeStore = useEtapeStore();
+// Chargement et filtrage des maintenances.
+const calendarStore = useCalendarStore();
 const demandeStore = useDemandeMaintenance();
 const router = useRouter();
 
-const getMaintenanceTypeLabel = (entry) =>
-  String(entry?.enum_CODE ?? entry?.ENUM_CODE ?? entry?.enum_code ?? entry ?? "").trim();
+const libelleTypeMaintenance = (entry) =>
+  String(entry?.enum_CODE ??  entry ?? "").trim();
 
 const legendItems = computed(() => {
   const types = [...new Set(
-    (demandeStore.typeMaintenance || []).map(getMaintenanceTypeLabel).filter(Boolean)
+    (demandeStore.typeMaintenance || []).map(libelleTypeMaintenance).filter(Boolean)
   )].sort((first, second) => first.localeCompare(second));
 
   return [
@@ -409,7 +102,7 @@ const legendItems = computed(() => {
   ];
 });
 
-const openMaintenanceInList = (maintenance) => {
+const ouvrirMaintenanceDansListe = (maintenance) => {
   const code = maintenance?.code || maintenance?.maint_CODE || maintenance?.MAINT_CODE;
   if (!code) return;
 
@@ -427,7 +120,33 @@ const loadingRequest = ref(false);
 const hasLoadedOnce = ref(false);
 const maintenanceFilter = ref("in-progress");
 
-const visibleEvents = computed(() => {
+const creerEvenementDepuisEtape = (etape, index) => {
+  const date = dateSansHeure(etape.maint_ETAPE_PREVU);
+  if (!date) return null;
+
+  const vehicle = String(etape.voit_NUM || "Véhicule non renseigné").trim();
+  const type = String(etape.maint_TYPE || "Type non renseigné").trim();
+  const label = String(etape.maint_ETAPE_LIGNE || "Étape à préciser").trim();
+
+  return {
+    id: `${date.getTime()}-${vehicle}-${index}`,
+    code: etape.maint_CODE || null,
+    startDate: date,
+    endDate: date,
+    steps: [{ date, label, nature: "Étape", order: index + 1, isSelected: true, isComplete: false }],
+    vehicle,
+    type,
+    classification: type,
+    isInProgress: true,
+    isComplete: false,
+    isNotInProgress: false,
+    isUnselected: false,
+    color: getMaintenanceTypeColor(type, demandeStore.typeMaintenance),
+    icon: "mdi-wrench"
+  };
+};
+
+const maintenancesVisibles = computed(() => {
   const active =
     MAINTENANCE_FILTERS.find((item) => item.value === maintenanceFilter.value) ??
     MAINTENANCE_FILTERS[0];
@@ -435,65 +154,30 @@ const visibleEvents = computed(() => {
 });
 
 /** Maintenances actives un jour donné, enrichies pour ce jour. */
-const getEventsForDate = (date) => {
-  const day = dateOnly(date);
+const maintenancesDuJour = (date) => {
+  const day = dateSansHeure(date);
   if (!day || day.getDay() === 0) return [];
 
   const showUnfinishedStepsOnly = maintenanceFilter.value === "in-progress";
 
-  return visibleEvents.value
-    .filter((event) => isActiveOn(event, day))
-    .map((event) => projectOnDate(event, day))
+  return maintenancesVisibles.value
+    .filter((event) => estActiveLe(event, day))
+    .map((event) => afficherEvenementDuJour(event, day))
     .filter((maintenance) =>
       !showUnfinishedStepsOnly || !maintenance.isStepComplete
     );
 };
 
-// Le store d'étapes garde ses résultats dans une propriété partagée :
-// les deux lectures doivent rester séquentielles.
-const fetchRawSteps = async (code) => {
-  const preparation = await etapeStore.getListePrepaMaint(code);
-  return { preparation, realization: [] };
-};
-
-const loadMaintenances = async () => {
+const chargerMaintenances = async () => {
   if (loadingRequest.value) return;
   loadingRequest.value = true;
   if (!hasLoadedOnce.value) loading.value = true;
 
   try {
-    await Promise.all([
-      maintenanceStore.getMaintenances(),
-      demandeStore.fetchDemandes()
-    ]);
-
-    const demandsByCode = new Map(
-      demandeStore.demandes.map((demand) => [getDemandCode(demand), demand])
-    );
-    const result = [];
-
-    for (const maintenance of maintenanceStore.maintnces) {
-      const code = maintenance.maint_CODE || maintenance.code;
-      if (!code) continue;
-
-      const schedule = buildSchedule({
-        ...(await fetchRawSteps(code)),
-        dateCreationMaint:
-          maintenance.maint_DATECRE ?? maintenance.MAINT_DATECRE
-      });
-      if (!schedule) continue;
-
-      result.push(
-        buildMaintenanceEvent({
-          maintenance,
-          code,
-          schedule,
-          demand: demandsByCode.get(getMaintenanceDemandCode(maintenance))
-        })
-      );
-    }
-
-    events.value = result;
+    await calendarStore.affichageCalendrier();
+    events.value = calendarStore.etapes
+      .map(creerEvenementDepuisEtape)
+      .filter(Boolean);
     hasLoadedOnce.value = true;
   } catch (error) {
     console.error("Chargement des maintenances impossible :", error);
@@ -503,34 +187,22 @@ const loadMaintenances = async () => {
   }
 };
 
-const counterLabel = computed(() => {
+const libelleCompteur = computed(() => {
   if (loading.value) return "Chargement…";
-  const count = visibleEvents.value.length;
+  const count = maintenancesVisibles.value.length;
   return `${count} maintenance${count === 1 ? "" : "s"}`;
 });
 
-// ====================================================
-// 5. HORLOGE (heure courante + ligne "maintenant" de la vue semaine)
-// ====================================================
+// L'horloge met à jour le repère « aujourd'hui ».
 const now = ref(new Date());
-
-const isInWorkHours = computed(() => {
-  const hour = now.value.getHours();
-  return hour >= HOURS[0] && hour <= HOURS[HOURS.length - 1];
-});
-
-const topPercent = computed(() => {
-  const elapsed = now.value.getHours() - HOURS[0] + now.value.getMinutes() / 60;
-  return Math.min(Math.max((elapsed / HOURS.length) * 100, 0), 100);
-});
 
 let refreshTimer = null;
 let clockTimer = null;
 
 onMounted(async () => {
   await demandeStore.getTypeMaint();
-  loadMaintenances();
-  refreshTimer = setInterval(loadMaintenances, REFRESH_INTERVAL_MS);
+  chargerMaintenances();
+  refreshTimer = setInterval(chargerMaintenances, REFRESH_INTERVAL_MS);
   clockTimer = setInterval(() => {
     now.value = new Date();
   }, CLOCK_INTERVAL_MS);
@@ -541,21 +213,26 @@ onUnmounted(() => {
   if (clockTimer) clearInterval(clockTimer);
 });
 
-// ====================================================
-// 6. NAVIGATION ET GRILLES (mois / semaine / jour)
-// ====================================================
+// Navigation et préparation des données des vues mois, semaine et jour.
 const currentView = ref("month"); // 'month' | 'week' | 'day'
-const currentDate = ref(new Date()); // référence de navigation
-const selectedDate = ref(new Date()); // jour choisi par l'utilisateur
+const initialDate = new Date();
+if (initialDate.getDay() === 0) initialDate.setDate(initialDate.getDate() + 1);
+const currentDate = ref(new Date(initialDate)); // référence de navigation
+const selectedDate = ref(new Date(initialDate)); // jour choisi par l'utilisateur
 
-const focusDate = (date) => {
-  currentDate.value = new Date(date);
-  selectedDate.value = new Date(date);
+const choisirDate = (date, sundayDirection = 1) => {
+  const visibleDate = new Date(date);
+  // Un dimanche reste dans la chronologie, mais n'est pas une date sélectionnable.
+  if (visibleDate.getDay() === 0) {
+    visibleDate.setDate(visibleDate.getDate() + sundayDirection);
+  }
+  currentDate.value = new Date(visibleDate);
+  selectedDate.value = new Date(visibleDate);
 };
 
-const goToToday = () => focusDate(new Date());
+const allerAujourdhui = () => choisirDate(new Date());
 
-const navigate = (direction) => {
+const naviguerPeriode = (direction) => {
   const base = currentDate.value;
 
   if (currentView.value === "month") {
@@ -571,52 +248,62 @@ const navigate = (direction) => {
     return;
   }
 
-  focusDate(addDays(base, direction * (currentView.value === "week" ? 7 : 1)));
+  const dayOffset = direction * (currentView.value === "week" ? 7 : 1);
+  choisirDate(ajouterJours(base, dayOffset), direction);
 };
 
-const periodLabel = computed(() => {
+const libellePeriode = computed(() => {
   if (currentView.value === "month") {
     return FORMATTERS.monthYear.format(currentDate.value);
   }
   if (currentView.value === "week") {
-    return formatWeekRange(startOfWeek(currentDate.value));
+    return formaterPeriodeSemaine(debutSemaine(currentDate.value));
   }
-  return formatDateFull(selectedDate.value);
+  return formaterDateComplete(selectedDate.value);
 });
 
-const buildDay = (date) => ({
+const creerJour = (date) => ({
   date,
-  isToday: isSameDay(date, now.value),
-  isSelected: isSameDay(date, selectedDate.value),
-  maintenances: getEventsForDate(date)
+  isToday: memeJour(date, now.value),
+  isSelected: memeJour(date, selectedDate.value),
+  maintenances: maintenancesDuJour(date)
 });
 
-const monthCells = computed(() => {
+const joursDuMois = computed(() => {
   const reference = currentDate.value;
-  const month = reference.getMonth();
-  const gridStart = startOfWeek(new Date(reference.getFullYear(), month, 1));
+  const premierJour = new Date(reference.getFullYear(), reference.getMonth(), 1);
+  const dernierJour = new Date(reference.getFullYear(), reference.getMonth() + 1, 0);
 
-  return Array.from({ length: MONTH_GRID_SIZE }, (_, index) => {
-    const date = addDays(gridStart, index);
-    const weekday = date.getDay();
+  // Le calendrier affiche lundi à samedi ; les dimanches ne sont pas des cases.
+  const debutVisible = premierJour.getDay() === 0
+    ? ajouterJours(premierJour, 1)
+    : premierJour;
+  const finVisible = dernierJour.getDay() === 0
+    ? ajouterJours(dernierJour, -1)
+    : dernierJour;
+  const debutGrille = debutSemaine(debutVisible);
+  const finGrille = ajouterJours(finVisible, 5 - indiceJourSemaine(finVisible));
+  const nombreDeJours = Math.round((finGrille - debutGrille) / 86400000) + 1;
 
-    return {
-      ...buildDay(date),
+  return Array.from({ length: nombreDeJours }, (_, index) => {
+    const date = ajouterJours(debutGrille, index);
+    return date.getDay() === 0 ? null : {
+      ...creerJour(date),
       dayNumber: date.getDate(),
-      isCurrentMonth: date.getMonth() === month,
-      isWeekend: weekday === 0 || weekday === 6
+      isCurrentMonth: date.getMonth() === reference.getMonth(),
+      isWeekend: date.getDay() === 6
     };
-  });
+  }).filter((jour) => jour !== null);
 });
 
-const weekDays = computed(() => {
-  const weekStart = startOfWeek(currentDate.value);
+const joursDeLaSemaine = computed(() => {
+  const weekStart = debutSemaine(currentDate.value);
 
-  return Array.from({ length: 7 }, (_, index) => {
-    const date = addDays(weekStart, index);
+  return Array.from({ length: 6 }, (_, index) => {
+    const date = ajouterJours(weekStart, index);
 
     return {
-      ...buildDay(date),
+      ...creerJour(date),
       dayName: FORMATTERS.weekdayShort.format(date),
       dayNumber: date.getDate(),
       monthShort: FORMATTERS.monthShort.format(date)
@@ -624,85 +311,72 @@ const weekDays = computed(() => {
   });
 });
 
-const selectedDay = computed(() => {
+const jourSelectionne = computed(() => {
   const date = selectedDate.value;
 
   return {
     number: date.getDate(),
     monthShort: FORMATTERS.monthShort.format(date),
-    longName: formatDateFull(date),
-    weekNumber: getIsoWeekNumber(date),
-    isToday: isSameDay(date, now.value)
+    longName: formaterDateComplete(date),
+    weekNumber: numeroSemaine(date),
+    isToday: memeJour(date, now.value)
   };
 });
 
-const selectedDayMaintenances = computed(() =>
-  getEventsForDate(selectedDate.value)
+const maintenancesJourSelectionne = computed(() =>
+  maintenancesDuJour(selectedDate.value)
 );
 
-// ====================================================
-// 7. DIALOGUE, SNACKBAR ET ACTIONS
-// ====================================================
+// Actions de la barre d'outils, du dialogue et des vues.
 const dialogVisible = ref(false);
 const dialogDate = ref(new Date());
-const dialogHour = ref(null);
 
-const dialogDateLabel = computed(() => formatDateFull(dialogDate.value));
-const dialogHourLabel = computed(() =>
-  dialogHour.value === null
-    ? ""
-    : `${formatHour(dialogHour.value)} - ${formatHour(dialogHour.value + 1)}`
-);
-const dialogMaintenances = computed(() => getEventsForDate(dialogDate.value));
+const dialogDateLabel = computed(() => formaterDateComplete(dialogDate.value));
+const dialogMaintenances = computed(() => maintenancesDuJour(dialogDate.value));
 
-const openSlotDialog = (date, hour = null) => {
+const ouvrirDialogueJour = (date) => {
   dialogDate.value = new Date(date);
-  dialogHour.value = hour;
   dialogVisible.value = true;
 };
 
-const closeSlotDialog = () => {
+const fermerDialogueJour = () => {
   dialogVisible.value = false;
 };
 
 const snackbarVisible = ref(false);
 const snackbarText = ref("");
 
-const showSnackbar = (text) => {
+const afficherMessage = (text) => {
   snackbarText.value = text;
   snackbarVisible.value = true;
 };
 
-const formattedInputDate = computed(() => toInputValue(selectedDate.value));
+const dateDuChamp = computed(() => dateVersChamp(selectedDate.value));
 
-const onGoToToday = () => {
-  goToToday();
-  showSnackbar("Affichage réinitialisé à aujourd'hui");
+const afficherAujourdhui = () => {
+  allerAujourdhui();
+  afficherMessage("Affichage réinitialisé à aujourd'hui");
 };
 
-const onDateInputChange = (event) => {
-  const date = parseInputValue(event.target.value);
+const changerDateDepuisChamp = (event) => {
+  const date = lireDateDuChamp(event.target.value);
   if (!date) return;
-  focusDate(date);
-  showSnackbar(`Date sélectionnée : ${formatDateFull(date)}`);
+  choisirDate(date);
+  afficherMessage(`Date sélectionnée : ${formaterDateComplete(date)}`);
 };
 
-const selectDay = (date) => {
-  focusDate(date);
-  openSlotDialog(date);
+const selectionnerJour = (date) => {
+  choisirDate(date);
+  ouvrirDialogueJour(date);
 };
 
-const jumpToDayView = (date) => {
-  focusDate(date);
+const afficherVueJour = (date) => {
+  choisirDate(date);
   currentView.value = "day";
-  closeSlotDialog();
-  showSnackbar(`Affichage de la journée du ${formatDateFull(date)}`);
+  fermerDialogueJour();
+  afficherMessage(`Affichage de la journée du ${formaterDateComplete(date)}`);
 };
 </script>
-
-
-
-
 
 
 <template>
@@ -718,7 +392,7 @@ const jumpToDayView = (date) => {
             size="small"
             class="calendar-action text-none px-3"
             prepend-icon="mdi-calendar-today"
-            @click="onGoToToday"
+            @click="afficherAujourdhui"
           >
             Aujourd'hui
           </v-btn>
@@ -730,7 +404,7 @@ const jumpToDayView = (date) => {
               color="#0b3b17"
               size="small"
               title="Précédent"
-              @click="navigate(-1)"
+              @click="naviguerPeriode(-1)"
             />
             <v-btn
               icon="mdi-chevron-right"
@@ -738,13 +412,13 @@ const jumpToDayView = (date) => {
               color="#0b3b17"
               size="small"
               title="Suivant"
-              @click="navigate(1)"
+              @click="naviguerPeriode(1)"
             />
           </div>
 
           <!-- Titre de la période courante -->
           <h2 class="calendar-title text-h6 font-weight-bold mb-0 text-capitalize">
-            {{ periodLabel }}
+            {{ libellePeriode }}
           </h2>
         </div>
 
@@ -756,8 +430,8 @@ const jumpToDayView = (date) => {
             <input
               type="date"
               class="quick-date-input"
-              :value="formattedInputDate"
-              @change="onDateInputChange"
+              :value="dateDuChamp"
+              @change="changerDateDepuisChamp"
               title="Sélectionner une date"
             />
           </div>
@@ -817,7 +491,7 @@ const jumpToDayView = (date) => {
             prepend-icon="mdi-information-outline"
             class="d-none d-sm-inline-flex"
           >
-            {{ counterLabel }}
+            {{ libelleCompteur }}
           </v-chip>
         </div>
       </div>
@@ -827,33 +501,29 @@ const jumpToDayView = (date) => {
     <v-card class="calendar-main-card" elevation="2">
       <VueMois
         v-if="currentView === 'month'"
-        :cells="monthCells"
+        :cells="joursDuMois"
         :week-day-names="WEEK_DAYS"
         :loading="loading"
-        @select-day="selectDay"
-        @open-day="jumpToDayView"
-        @open-slot="openSlotDialog"
+        @select-day="selectionnerJour"
+        @open-day="afficherVueJour"
+        @open-slot="ouvrirDialogueJour"
       />
 
       <VueSemaine
         v-else-if="currentView === 'week'"
-        :days="weekDays"
-        :hours="HOUR_SLOTS"
-        :is-in-work-hours="isInWorkHours"
-        :top-percent="topPercent"
+        :days="joursDeLaSemaine"
         :loading="loading"
-        @open-day="jumpToDayView"
-        @open-slot="openSlotDialog"
+        @open-day="afficherVueJour"
+        @open-slot="ouvrirDialogueJour"
       />
 
       <VueJour
         v-else
-        :day="selectedDay"
-        :maintenances="selectedDayMaintenances"
-        :hours="HOUR_SLOTS"
+        :day="jourSelectionne"
+        :maintenances="maintenancesJourSelectionne"
         :loading="loading"
-        @open-slot="(hour) => openSlotDialog(selectedDate, hour)"
-        @open-maintenance="openMaintenanceInList"
+        @open-slot="ouvrirDialogueJour(selectedDate)"
+        @open-maintenance="ouvrirMaintenanceDansListe"
       />
     </v-card>
 
@@ -867,11 +537,10 @@ const jumpToDayView = (date) => {
     <SlotDialog
       v-model="dialogVisible"
       :date-label="dialogDateLabel"
-      :hour-label="dialogHourLabel"
       :maintenances="dialogMaintenances"
       :can-jump-to-day="currentView !== 'day'"
-      @open-day="jumpToDayView(dialogDate)"
-      @open-maintenance="openMaintenanceInList"
+      @open-day="afficherVueJour(dialogDate)"
+      @open-maintenance="ouvrirMaintenanceDansListe"
     />
 
     <!-- SNACKBAR DE CONFIRMATION INTERACTION -->

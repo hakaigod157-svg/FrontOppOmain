@@ -39,8 +39,11 @@ const getBubbleLayoutStyle = (maintenanceCount) => {
       </div>
     </div>
 
-    <!-- Grille des jours (42 cases pour un calendrier uniforme) -->
-    <div class="month-days-grid">
+    <!-- Les dates voisines remplissent seulement les rangées du mois affiché. -->
+    <div
+      class="month-days-grid"
+      :style="{ '--month-row-count': Math.ceil(cells.length / 6) }"
+    >
       <div
         v-for="(cell, index) in cells"
         :key="index"
@@ -100,7 +103,7 @@ const getBubbleLayoutStyle = (maintenanceCount) => {
 
 .month-header-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   background-color: #f4f6f8;
   border-bottom: 1px solid #e5e7eb;
 }
@@ -120,9 +123,12 @@ const getBubbleLayoutStyle = (maintenanceCount) => {
 
 .month-days-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  grid-template-rows: repeat(6, minmax(0, 1fr));
-  height: min(780px, max(340px, calc(100dvh - 310px)));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(var(--month-row-count, 6), minmax(0, 1fr));
+  height: min(
+    calc(var(--month-row-count, 6) * 130px),
+    max(340px, calc(100dvh - 310px))
+  );
   background-color: #e5e7eb;
   gap: 1px; /* Créer des bordures nettes entre cellules */
 }
@@ -148,13 +154,17 @@ const getBubbleLayoutStyle = (maintenanceCount) => {
     }
   }
 
-  &.is-outside-month {
-    background-color: #fafafa;
-    color: #a0aec0;
-  }
-
   &.is-weekend {
     background-color: #fcfcfc;
+  }
+
+  &.is-outside-month {
+    background-color: #eef1f4;
+    color: #8b95a1;
+
+    .day-number {
+      color: #8b95a1;
+    }
   }
 
   &.is-selected {
@@ -166,6 +176,7 @@ const getBubbleLayoutStyle = (maintenanceCount) => {
     background-color: #fafff8;
   }
 }
+
 
 .day-cell-header {
   font-size: 1rem;

@@ -503,7 +503,7 @@ const ouvrirDatePickerValidation = async (item, type) => {
   etapeAValider.value = item;
   typeEtapeAValider.value = type;
 
-  // Récupère les bornes à chaque ouverture du date picker.
+ 
   if (TYPES_AVEC_DEADLINE.includes(type)) {
     await storeEtape.getDeadline(getMaintCode());
   }
@@ -516,6 +516,10 @@ const ouvrirDatePickerValidation = async (item, type) => {
   dateValidationSelectionnee.value = selected.toDate();
   dialogDateValidation.value = true;
 };
+
+
+
+
 
 const cloturerInterventionAvecDateMax = async (item) => {
   if (!item) return;
@@ -530,7 +534,6 @@ const cloturerInterventionAvecDateMax = async (item) => {
       return;
     }
 
-    // Réutilise la confirmation habituelle, en lui donnant directement la date API.
     etapeAValider.value = item;
     typeEtapeAValider.value = "intervention";
     dateValidationSelectionnee.value = dayjs(dateIso).toDate();
@@ -543,7 +546,7 @@ const cloturerInterventionAvecDateMax = async (item) => {
   }
 };
 
-/** Squelette commun : appel store avec fichier, nettoyage, rechargement. */
+
 const validerAvecFichier = async (loading, item, appelStore) => {
   const key = etapeFileKey(item);
   const file = selectedEtapeFiles.value[key];

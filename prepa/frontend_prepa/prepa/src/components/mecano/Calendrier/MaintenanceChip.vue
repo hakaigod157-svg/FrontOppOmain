@@ -11,11 +11,11 @@ const props = defineProps({
 const emit = defineEmits(["select"]);
 
 const isWeek = computed(() => props.variant === "week");
-const label = computed(() => props.maintenance.vehicle || props.maintenance.code);
+const label = computed(() => props.maintenance.stepLabel || props.maintenance.code);
 
 const title = computed(() => {
-  const { title: base, stepLabel, period } = props.maintenance;
-  return isWeek.value ? `${base} · ${stepLabel}` : `${base} · ${period}`;
+  const { stepLabel, detailsLabel, period } = props.maintenance;
+  return [stepLabel, detailsLabel, period].filter(Boolean).join(" · ");
 });
 
 const unselectedTitle = computed(() =>
@@ -51,7 +51,7 @@ const unselectedTitle = computed(() =>
     ></span>
     <span class="chip-copy">
       <strong>{{ label }}</strong>
-      <small v-if="isWeek">{{ maintenance.stepLabel }}</small>
+      <small>{{ maintenance.detailsLabel }}</small>
     </span>
   </button>
 </template>
@@ -155,6 +155,15 @@ const unselectedTitle = computed(() =>
   min-width: 0;
 }
 
+.chip-copy small {
+  overflow: hidden;
+  color: inherit;
+  font-size: 0.78rem;
+  opacity: 0.82;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* ====================================================
    VARIANTE MOIS (bulles qui rétrécissent selon le nombre)
    ==================================================== */
@@ -210,6 +219,11 @@ const unselectedTitle = computed(() =>
     right: 3px;
     max-width: 75%;
     font-size: clamp(1.8rem, calc(3.1rem * var(--bubble-scale, 1)), 3.1rem);
+  }
+
+  .chip-copy small {
+    max-width: 100%;
+    font-size: max(0.55rem, calc(0.68rem * var(--bubble-scale, 1)));
   }
 }
 

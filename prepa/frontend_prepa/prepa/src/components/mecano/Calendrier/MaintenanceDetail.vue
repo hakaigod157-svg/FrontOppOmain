@@ -95,12 +95,12 @@ const viewMaintenance = () => emit("view-maintenance", props.maintenance);
       <div class="maintenance-step-label">
         {{ maintenance.stepLabel }}
       </div>
+      <div class="text-caption text-medium-emphasis">
+        {{ maintenance.detailsLabel || maintenance.period }}
+      </div>
       <div v-if="isDialog" class="text-caption text-medium-emphasis">
         Statut : {{ maintenance.statusLabel }}
       </div>
-      <!-- <div class="text-caption text-medium-emphasis">
-        {{ maintenance.period }}
-      </div> -->
     </div>
     <v-btn
       v-if="maintenance.isComplete"

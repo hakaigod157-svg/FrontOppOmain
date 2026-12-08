@@ -119,7 +119,7 @@ const viewMaintenance = () => emit("view-maintenance", props.maintenance);
       v-if="!maintenance.isComplete"
       class="maintenance-detail-arrow"
       aria-label="Détail de la maintenance"
-      @click.stop="viewMaintenance"
+      @click="viewMaintenance"
     />
   </div>
 </template>

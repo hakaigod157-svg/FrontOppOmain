@@ -190,6 +190,10 @@ const enregistrerChangement = (enumValeur) => {
   }
 };
 
+/**
+ * Amle carte batabataina be io 
+ * 
+ */
 const deposerEtape = (event, destination, classification, targetIndex = null) => {
   event.preventDefault();
   const source = etapeGlissee.value;

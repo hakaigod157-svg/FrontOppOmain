@@ -323,7 +323,13 @@ export const useEtapeStore = defineStore("etapeStore", {
             } finally {
                 this.loading = false;
             }
+
         },
+
+
+
+
+
 
         async updatePieceJointe(maintCode,etapeLigne,file = null){
             const sessionId = localStorage.getItem("sessionId");
@@ -402,6 +408,11 @@ export const useEtapeStore = defineStore("etapeStore", {
                 this.loading = false;
             }
         },
+
+
+
+
+
 
         async ajouterEtapeReal(maintCode, data = {}) {
             const sessionId = localStorage.getItem("sessionId");
@@ -931,7 +942,7 @@ export const useEtapeStore = defineStore("etapeStore", {
                 Config.SERVER_URL + "api/DeleteDate" ,null, 
                     {
                         params : {
-                            MAINT_CODE : maintCode,
+                            MAINT_CODE_LIGNE : maintCode,
                             MAINT_ETAPE_LIGNE : etapeLigne,
                         },
                         headers: {Authorization : sessionId },

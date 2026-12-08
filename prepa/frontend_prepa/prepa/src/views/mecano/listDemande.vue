@@ -15,10 +15,11 @@ import { useDemandeMaintenance } from "@/store/Maintenance/demande_store";
 import { useEtapeStore } from "@/store/Maintenance/etape_store";
 import { maintStore } from "@/store/Maintenance/maintenance_store";
 import { getMaintenanceTypeColor } from "@/utils/maintenanceTypeColor";
+import dayjs from "dayjs";
 
 const searchQuery = ref("");
-const typeFilter = ref("");
-const statusFilter = ref("");
+const typeFilter = ref(["*"]);
+const statusFilter = ref(["*"]);
 const route = useRoute();
 const router = useRouter();
 const store = useDemandeMaintenance();
@@ -73,15 +74,25 @@ const chargerDemandes = async () => {
     store.demandes.map(async (item) => {
       const etat = Number(item.demande_ETAT);
       item.etapeEnCoursLibelle = null;
+      item.dateCloture = null;
+      const maintenance = (storeMtnce.maintnces || []).find(
+        (m) => m.maint_DEMANDE === item.demande_CODE
+      );
 
       if (etat === 99) {
         item.statut = "TERMINÉE";
+        item.dateCloture =
+          item.demande_DATE_CLOTURE ??
+          item.DEMANDE_DATE_CLOTURE ??
+          maintenance?.maint_DATE_CLOTURE ??
+          maintenance?.MAINT_DATE_CLOTURE ??
+          item.demande_DATE_MODIF ??
+          item.DEMANDE_DATE_MODIF ??
+          maintenance?.maint_DATEMODIF ??
+          maintenance?.MAINT_DATEMODIF ??
+          null;
       } else if (etat === 2) {
         item.statut = "EN COURS";
-        const maintenance = (storeMtnce.maintnces || []).find(
-          (m) => m.maint_DEMANDE === item.demande_CODE
-        );
-
         if (maintenance?.maint_CODE) {
           const etapeMaint = await storeEtape.getEtapeMaint(maintenance.maint_CODE);
           if (etapeMaint) {
@@ -129,7 +140,7 @@ const headersDemandes = [
     align: "center",
   },
   { title: "Code", key: "demande_CODE" },
-  { title: "Date Création", key: "demande_DATE_CRE" },
+  // { title: "Date Création", key: "demande_DATE_CRE" },
   // { title: "Date", key: "demande_DATE" },
   { title: "Voiture", key: "demande_VOITURE" },
   { title: "KM", key: "demande_KM" },
@@ -164,6 +175,22 @@ const getStatusText = (item) => {
   return item?.statut || "ATTENTE VALIDATION";
 };
 
+const formatDate = (date) => {
+  if (!date) return "";
+  if (typeof date === "string" && /^\d{2}\/\d{2}\/\d{4}/.test(date)) return date;
+  const parsed = dayjs(date);
+  return parsed.isValid() ? parsed.format("DD/MM/YYYY") : "";
+};
+
+const getDemandeDateCreation = (item) =>
+  item?.demande_DATE_CRE ??
+  item?.DEMANDE_DATE_CRE ??
+  item?.demande_DATECRE ??
+  item?.DEMANDE_DATECRE ??
+  item?.demande_DATE ??
+  item?.DEMANDE_DATE ??
+  null;
+
 const demandeStatuses = [
   { title: "EN COURS", value: "EN COURS" },
   { title: "ATTENTE VALIDATION", value: "ATTENTE VALIDATION" },
@@ -180,17 +207,17 @@ const demandeTypes = computed(() => [...new Set(
     .filter(Boolean)
 )].sort((a, b) => a.localeCompare(b)));
 const demandeTypeOptions = computed(() => [
-  { label: "Tous", value: "" },
+  { label: "Tous", value: "*" },
   ...demandeTypes.value.map((type) => ({ label: type, value: type })),
 ]);
 const demandeStatusOptions = [
-  { label: "Tous", value: "" },
+  { label: "Tous", value: "*" },
   ...demandeStatuses.map(({ title, value }) => ({ label: title, value })),
 ];
 
 const demandesFiltrees = computed(() => (store.demandes || []).filter((item) =>
-  (!typeFilter.value || item.demande_TYPE === typeFilter.value) &&
-  (!statusFilter.value || getStatusText(item) === statusFilter.value)
+  (typeFilter.value.includes("*") || typeFilter.value.includes(item.demande_TYPE)) &&
+  (statusFilter.value.includes("*") || statusFilter.value.includes(getStatusText(item)))
 ));
 
 const getStatusCellStyle = (item) => {
@@ -413,6 +440,13 @@ onMounted(async () => {
       ]"
       @click:row="handleRowClick"
     >
+      <template v-slot:[`item.demande_CODE`]="{ item }">
+        <div class="code-date-cell">
+          <span class="code-date-cell__code">{{ item.demande_CODE }}</span>
+          <span v-if="getDemandeDateCreation(item)" class="code-date-cell__date">({{ formatDate(getDemandeDateCreation(item)) }})</span>
+        </div>
+      </template>
+
       <template v-slot:[`item.badge_statut`]="{ item }">
         <div class="badge-col-wrapper">
           <span
@@ -429,6 +463,9 @@ onMounted(async () => {
           <span>{{ getStatusText(item) }}</span>
           <span v-if="getStatusText(item) === 'EN COURS' && item.etapeEnCoursLibelle" class="etape-en-cours-label">
             ({{ item.etapeEnCoursLibelle }})
+          </span>
+          <span v-else-if="getStatusText(item) === 'TERMINÉE' && item.dateCloture" class="etape-en-cours-label">
+            ({{ formatDate(item.dateCloture) }})
           </span>
         </div>
       </template>
@@ -569,6 +606,27 @@ onMounted(async () => {
 
 .search :deep(.v-field__prepend-inner > .v-icon) {
   opacity: 0.5;
+}
+
+.code-date-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.code-date-cell__code {
+  color: #172b1b;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.code-date-cell__date {
+  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .badge-col-wrapper {

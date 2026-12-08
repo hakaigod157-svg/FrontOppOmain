@@ -8,10 +8,11 @@ import { maintStore } from "@/store/Maintenance/maintenance_store";
 import { useEtapeStore } from "@/store/Maintenance/etape_store";
 import { useDemandeMaintenance } from "@/store/Maintenance/demande_store";
 import { getMaintenanceTypeColor } from "@/utils/maintenanceTypeColor";
+import dayjs from "dayjs";
 
 const searchQuery = ref("");
-const typeFilter = ref("");
-const statusFilter = ref("");
+const typeFilter = ref(["*"]);
+const statusFilter = ref(["*"]);
 const loading = ref(false);
 const storeMtnce = maintStore();
 const storeEtape = useEtapeStore();
@@ -21,12 +22,18 @@ const router = useRouter();
 const highlightedMaintenanceCode = computed(() =>
   String(route.query.highlightMaint || "")
 );
+const getMaintenanceCode = (item) =>
+  String(
+    item?.maint_CODE || item?.MAINT_CODE || item?.maint_code ||
+    item?.MAINT_CODE_LIGNE || item?.MAINT_CODE_REAL ||
+    item?.maint_CODE_LIGNE || item?.maint_CODE_REAL || ""
+  ).trim();
 
 const dialogVisible = ref(false);
 const selectedMaintenance = ref(null);
 
 const clearMaintenanceHighlight = (item) => {
-  const code = String(item?.maint_CODE || item?.MAINT_CODE || "");
+  const code = getMaintenanceCode(item);
   if (!code || code !== highlightedMaintenanceCode.value) return;
 
   const query = { ...route.query };
@@ -43,7 +50,6 @@ const headersMaintenance = [
     align: "center",
   },
   { title: "Code", key: "maint_CODE", align: "start" },
-  { title: "Date Création", key: "maint_DATECRE" },
   { title: "Demande", key: "maint_DEMANDE" , align: "center" },
   { title: "Classification", key: "maint_CLASSIFICATION", align: "center" },
   { title: "Type", key: "maint_TYPE", align: "center" },
@@ -69,6 +75,8 @@ const getStatusText = (item) => {
   return item.statut || "ATTENTE VALIDATION";
 };
 
+const formatDate = (date) => date ? dayjs(date).format("DD/MM/YYYY") : "";
+
 const maintenanceStatuses = [
   { title: "EN COURS", value: "EN COURS" },
   { title: "TERMINÉE", value: "TERMINÉE" },
@@ -83,17 +91,17 @@ const maintenanceTypes = computed(() => [...new Set(
     .filter(Boolean)
 )].sort((a, b) => a.localeCompare(b)));
 const maintenanceTypeOptions = computed(() => [
-  { label: "Tous", value: "" },
+  { label: "Tous", value: "*" },
   ...maintenanceTypes.value.map((type) => ({ label: type, value: type })),
 ]);
 const maintenanceStatusOptions = [
-  { label: "Tous", value: "" },
+  { label: "Tous", value: "*" },
   ...maintenanceStatuses.map(({ title, value }) => ({ label: title, value })),
 ];
 
 const maintenancesFiltrees = computed(() => (storeMtnce.maintnces || []).filter((item) =>
-  (!typeFilter.value || item.maint_TYPE === typeFilter.value) &&
-  (!statusFilter.value || getStatusText(item) === statusFilter.value)
+  (typeFilter.value.includes("*") || typeFilter.value.includes(item.maint_TYPE)) &&
+  (statusFilter.value.includes("*") || statusFilter.value.includes(getStatusText(item)))
 ));
 
 const getStatusCellStyle = (item) => {
@@ -156,13 +164,27 @@ const chargerMaintenances = async () => {
   await Promise.all(
     storeMtnce.maintnces.map(async (item) => {
       item.etapeEnCoursLibelle = null;
+      item.dateCloture = null;
       const demande = (demandeStore.demandes || []).find(
         (d) => d.demande_CODE === item.maint_DEMANDE
       );
+      item.demandeDateCreation =
+        demande?.demande_DATE_CRE ?? demande?.DEMANDE_DATE_CRE ??
+        demande?.demande_DATECRE ?? demande?.DEMANDE_DATECRE ?? null;
       const etat = Number(demande?.demande_ETAT ?? 0);
 
       if (etat === 99) {
         item.statut = "TERMINÉE";
+        item.dateCloture =
+          item.maint_DATE_CLOTURE ??
+          item.MAINT_DATE_CLOTURE ??
+          demande?.demande_DATE_CLOTURE ??
+          demande?.DEMANDE_DATE_CLOTURE ??
+          item.maint_DATEMODIF ??
+          item.MAINT_DATEMODIF ??
+          demande?.demande_DATE_MODIF ??
+          demande?.DEMANDE_DATE_MODIF ??
+          null;
       } else if (etat === 2) {
         item.statut = "EN COURS";
         const maintCode = item.maint_CODE;
@@ -185,16 +207,16 @@ const chargerMaintenances = async () => {
 
 onMounted(async () => {
   await chargerMaintenances();
-  const requestedCode = String(route.query.openMaint || "");
+  const requestedCode = String(route.query.openMaint || "").trim();
   if (!requestedCode) return;
 
   const maintenance = storeMtnce.maintnces.find((item) =>
-    String(item.maint_CODE || "") === requestedCode
+    getMaintenanceCode(item) === requestedCode
   );
-  if (maintenance) {
-    selectedMaintenance.value = maintenance;
-    dialogVisible.value = true;
-  }
+  if (!maintenance) return;
+
+  selectedMaintenance.value = maintenance;
+  dialogVisible.value = true;
 
   const query = { ...route.query };
   delete query.openMaint;
@@ -254,10 +276,24 @@ const voir = (item) => {
       :loading="loading || storeMtnce.loading"
       :height="550"
       :highlighted-maintenance-code="highlightedMaintenanceCode"
-      :date-cols="['maint_DATE', 'maint_DATECRE', 'maint_DATEMODIF']"
+      :date-cols="['maint_DATEMODIF']"
       @click:row="handleRowClick"
     >
-      <template v-slot:[`item.badge_statut`]="{ item }">
+      <template v-slot:[`item.maint_CODE`]='{ item }'>
+        <div class="code-date-cell">
+          <span class="code-date-cell__code">{{ item.maint_CODE }}</span>
+          <span v-if="item.maint_DATE" class="code-date-cell__date">({{ formatDate(item.maint_DATE) }})</span>
+        </div>
+      </template>
+
+      <template v-slot:[`item.maint_DEMANDE`]='{ item }'>
+        <div class="code-date-cell code-date-cell--center">
+          <span class="code-date-cell__code">{{ item.maint_DEMANDE }}</span>
+          <span v-if="item.demandeDateCreation" class="code-date-cell__date">({{ formatDate(item.demandeDateCreation) }})</span>
+        </div>
+      </template>
+
+      <template v-slot:[`item.badge_statut`]='{ item }'>
         <div class="badge-col-wrapper">
           <span
             class="status-badge-indicator"
@@ -272,6 +308,9 @@ const voir = (item) => {
           <span>{{ getStatusText(item) }}</span>
           <span v-if="getStatusText(item) === 'EN COURS' && item.etapeEnCoursLibelle" class="etape-en-cours-label">
             ({{ item.etapeEnCoursLibelle }})
+          </span>
+          <span v-else-if="getStatusText(item) === 'TERMINÉE' && item.dateCloture" class="etape-en-cours-label">
+            ({{ formatDate(item.dateCloture) }})
           </span>
         </div>
       </template>
@@ -331,6 +370,31 @@ const voir = (item) => {
   align-items: center;
   gap: 8px;
   margin-bottom: 4px;
+}
+
+.code-date-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.code-date-cell--center {
+  align-items: center;
+}
+
+.code-date-cell__code {
+  color: #172b1b;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.code-date-cell__date {
+  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .search {

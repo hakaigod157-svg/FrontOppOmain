@@ -15,6 +15,15 @@ const storeDemande = useDemandeMaintenance();
 const storeMaint = maintStore();
 const storeEtape = useEtapeStore();
 
+
+const deleteDate = async (maintCode, etapeLigne) => {
+  if (demandeCloturee.value) return;
+  await storeEtape.DeleteDate(maintCode, etapeLigne);
+  await chargerDonneesEtEtapes(false);
+};
+
+
+
 // ═══════════════════════════════════════════════════════════════
 // 1. HELPERS
 // ═══════════════════════════════════════════════════════════════
@@ -67,6 +76,9 @@ const loadingDateMax = ref(false);
 const loadingCloture = ref(false);
 const demandeTerminee = ref(false);
 const dialogConfirmationCloture = ref(false);
+const dialogConfirmationDeleteDate = ref(false);
+const etapeASupprimerDate = ref(null);
+const loadingDeleteDate = ref(false);
 
 // Données reliées, chargées par synchroniserDonnees()
 const linkedMaintenance = ref(null);
@@ -191,7 +203,6 @@ const display = computed(() => {
     userCre:
       first(
         i.maint_USERCRE,
-        i.MAINT_USERCRE,
         m.maint_USERCRE,
         i.demande_USER_CRE,
         d.demande_USER_CRE,
@@ -264,7 +275,17 @@ const interventionCloturee = computed(() => !!etapeTechnique.value?.valide);
 const demandeEtat = computed(() =>
   Number(itemData.value.demande_ETAT ?? linkedDemande.value?.demande_ETAT)
 );
-const demandeCloturee = computed(() => demandeTerminee.value || demandeEtat.value === 99);
+const demandeStatutTermine = computed(() => {
+  const s = String(itemData.value.statut ?? linkedDemande.value?.statut ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .trim();
+  return ["TERMIN", "CLOTUR", "FINI", "ACHEV"].some((mot) => s.includes(mot));
+});
+const demandeCloturee = computed(
+  () => demandeTerminee.value || demandeEtat.value === 99 || demandeStatutTermine.value
+);
 
 const peutAjouterRealisation = computed(
   () => !!etapeTechnique.value?.enCours && !interventionCloturee.value && !demandeCloturee.value
@@ -323,10 +344,28 @@ const listEtape = async () => {
     return;
   }
   try {
-    const rows = await storeEtape.getListePrepaMaint(code);
+    const [rows, etapeActuelle] = await Promise.all([
+      storeEtape.getListePrepaMaint(code),
+      storeEtape.getEtapeMaint(code),
+    ]);
+    const valeursEtapeActuelle = [
+      etapeActuelle?.etape_CODE,
+      etapeActuelle?.ETAPE_CODE,
+      etapeActuelle?.maint_ETAPE_CODE,
+      etapeActuelle?.MAINT_ETAPE_CODE,
+      etapeActuelle?.etape_EN_COURS,
+      etapeActuelle?.ETAPE_EN_COURS,
+      etapeActuelle?.etape_LIBELLE,
+      etapeActuelle?.ETAPE_LIBELLE,
+      etapeActuelle?.maint_ETAPE_LIGNE,
+      etapeActuelle?.MAINT_ETAPE_LIGNE,
+    ].map((value) => String(value ?? "").trim().toLocaleUpperCase()).filter(Boolean);
+
     etapesPrepa.value = (Array.isArray(rows) ? rows : []).map((r, index) => {
-      const dateVald = r.maint_ETAPE_REEL;
       const etat = Number(r.maint_ETAPE_ETAT);
+      const identifiantsEtape = [r.maint_ETAPE_CODE, r.etape_CODE, r.maint_ETAPE_LIGNE]
+        .map((value) => String(value ?? "").trim().toLocaleUpperCase())
+        .filter(Boolean);
       return {
         ligne_NUMERO: index + 1,
         etape_LIBELLE: r.maint_ETAPE_LIGNE,
@@ -336,7 +375,7 @@ const listEtape = async () => {
         code: r.maint_ETAPE_LIGNE, // utilisé par le template pour repérer l'étape technique
         etape_UPLOAD: r.maint_ETAPE_UPLOAD,
         etape_PJ: Number(r.maint_ETAPE_HAS_PJ) === 1,
-        enCours: etat === 1,
+        enCours: identifiantsEtape.some((value) => valeursEtapeActuelle.includes(value)),
         valide: etat === 2,
         nature: "PREPA",
       };
@@ -371,7 +410,7 @@ const listEtapeReal = async () => {
         marque: r.maint_MRAQUE_MARQUE ?? null,
         reference: r.maint_REFERENCE_PIECE,
         prix: r.maint_PRIX_REAL ?? 100,
-        enCours: techniqueActive && !dateReal,
+        enCours: !demandeCloturee.value && techniqueActive && !dateReal,
         valide: !!dateReal,
         nature: "REAL",
       };
@@ -428,7 +467,8 @@ watch(
 // ═══════════════════════════════════════════════════════════════
 
 const etapeFileKey = (item) => `${item.nature}:${item.etape_LIBELLE}`;
-const uploadAutorise = (item) => Number(item?.etape_UPLOAD) === 1 && !!item?.enCours;
+const uploadAutorise = (item) =>
+  !demandeCloturee.value && Number(item?.etape_UPLOAD) === 1 && !!item?.enCours;
 
 const ajouterFichier = (item, file) => {
   selectedEtapeFiles.value = { ...selectedEtapeFiles.value, [etapeFileKey(item)]: file };
@@ -500,6 +540,7 @@ const dateSelectionHorsDeadline = computed(() => {
 });
 
 const ouvrirDatePickerValidation = async (item, type) => {
+  if (demandeCloturee.value) return;
   etapeAValider.value = item;
   typeEtapeAValider.value = type;
 
@@ -555,8 +596,10 @@ const validerAvecFichier = async (loading, item, appelStore) => {
     await appelStore(file);
     if (file) retirerFichier(key);
     await chargerDonneesEtEtapes(false);
+    return true;
   } catch (err) {
     console.error("Erreur lors de la validation :", err);
+    return false;
   } finally {
     loading.value = false;
   }
@@ -565,9 +608,15 @@ const validerAvecFichier = async (loading, item, appelStore) => {
 const validerEtapePrepaAction = async (item, datePrepa) => {
   const code = getMaintCode();
   if (!code || !datePrepa) return;
-  await validerAvecFichier(loadingActionPrepa, item, (file) =>
+  const etapeValidee = await validerAvecFichier(loadingActionPrepa, item, (file) =>
     storeEtape.validerEtapePrepa(code, item.etape_LIBELLE, datePrepa, file)
   );
+  const toutesEtapesPrepaRemplies =
+    toutesEtapesPrepaValidees.value ||
+    (etapesPrepa.value.length > 0 && etapesPrepa.value.every((e) => !!e.etape_DATE));
+  if (etapeValidee && toutesEtapesPrepaRemplies && !demandeCloturee.value) {
+    await cloturerMaintenance();
+  }
 };
 
 const validerEtapeRealDirect = async (item, dateReal) => {
@@ -702,6 +751,24 @@ const cloturerMaintenance = async () => {
     }
   } finally {
     loadingCloture.value = false;
+  }
+};
+
+const ouvrirDialogDeleteDate = (item) => {
+  if (demandeCloturee.value) return;
+  etapeASupprimerDate.value = item;
+  dialogConfirmationDeleteDate.value = true;
+};
+
+const confirmerDeleteDate = async () => {
+  if (demandeCloturee.value || !etapeASupprimerDate.value) return;
+  loadingDeleteDate.value = true;
+  try {
+    await deleteDate(getMaintCode(), etapeASupprimerDate.value.etape_LIBELLE);
+    dialogConfirmationDeleteDate.value = false;
+    etapeASupprimerDate.value = null;
+  } finally {
+    loadingDeleteDate.value = false;
   }
 };
 
@@ -1106,13 +1173,22 @@ const openRealPJPreview = (item) =>
                   <template v-if="item.etape_DATE">
                     <v-icon size="16" color="green-darken-1" class="mr-1">mdi-check-circle</v-icon>
                     <span class="cell-text">{{ formatDate(item.etape_DATE) }}</span>
+                    <v-btn
+                    size="x-medium"
+                    :color="demandeCloturee ? 'grey' : 'error'"
+                    :disabled="demandeCloturee"
+                    density="compact"
+                    @click="ouvrirDialogDeleteDate(item)" 
+                    > 
+                    <v-icon size="15">mdi-close</v-icon> 
+                  </v-btn>
                   </template>
 
-              <template v-else-if="item.enCours && item.code !== etapeTechnique?.code">
+              <template v-else-if="item.enCours && item.code !== etapeTechnique?.code && !demandeCloturee">
                     <v-btn
-                      size="x-small"
-                      variant="tonal"
+                      size="x-medium"
                       color="success"
+
                       class="tb-date-btn"
                       :loading="loadingActionPrepa"
                       @click="ouvrirDatePickerValidation(item, 'prepa')"
@@ -1577,6 +1653,34 @@ const openRealPJPreview = (item) =>
             @click="cloturerMaintenance"
           >
             Valider
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-dialog v-model="dialogConfirmationDeleteDate" max-width="460">
+      <v-card>
+        <v-card-title class="text-h6">Supprimer la date ?</v-card-title>
+        <v-card-text>
+          Confirmez-vous la suppression de la date pour l'étape
+          <strong>{{ etapeASupprimerDate?.etape_LIBELLE }}</strong> ?
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn
+            variant="text"
+            :disabled="loadingDeleteDate"
+            @click="dialogConfirmationDeleteDate = false"
+          >
+            Annuler
+          </v-btn>
+          <v-btn
+            color="error"
+            variant="flat"
+            :loading="loadingDeleteDate"
+            @click="confirmerDeleteDate"
+          >
+            Supprimer
           </v-btn>
         </v-card-actions>
       </v-card>

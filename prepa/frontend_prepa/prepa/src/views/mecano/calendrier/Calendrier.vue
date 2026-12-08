@@ -103,12 +103,18 @@ const legendItems = computed(() => {
 });
 
 const ouvrirMaintenanceDansListe = (maintenance) => {
-  const code = maintenance?.code || maintenance?.maint_CODE || maintenance?.MAINT_CODE;
-  if (!code) return;
+  const code = typeof maintenance === "string" || typeof maintenance === "number"
+    ? maintenance
+    : maintenance?.code || maintenance?.maintenanceCode || maintenance?.maint_CODE ||
+      maintenance?.MAINT_CODE || maintenance?.maint_code ||
+      maintenance?.MAINT_CODE_LIGNE || maintenance?.MAINT_CODE_REAL ||
+      maintenance?.maint_CODE_LIGNE || maintenance?.maint_CODE_REAL;
+  if (code == null || String(code).trim() === "") return;
 
+  const maintenanceCode = String(code).trim();
   router.push({
     name: "maintenance-liste",
-    query: { highlightMaint: String(code), openMaint: String(code) }
+    query: { highlightMaint: maintenanceCode, openMaint: maintenanceCode }
   });
 };
 
@@ -130,7 +136,9 @@ const creerEvenementDepuisEtape = (etape, index) => {
 
   return {
     id: `${date.getTime()}-${vehicle}-${index}`,
-    code: etape.maint_CODE || null,
+    code: etape.maint_CODE || etape.MAINT_CODE || etape.maint_code ||
+      etape.MAINT_CODE_LIGNE || etape.MAINT_CODE_REAL ||
+      etape.maint_CODE_LIGNE || etape.maint_CODE_REAL || null,
     startDate: date,
     endDate: date,
     steps: [{ date, label, nature: "Étape", order: index + 1, isSelected: true, isComplete: false }],
@@ -213,16 +221,16 @@ onUnmounted(() => {
   if (clockTimer) clearInterval(clockTimer);
 });
 
-// Navigation et préparation des données des vues mois, semaine et jour.
-const currentView = ref("month"); // 'month' | 'week' | 'day'
+
+const currentView = ref("month"); 
 const initialDate = new Date();
 if (initialDate.getDay() === 0) initialDate.setDate(initialDate.getDate() + 1);
-const currentDate = ref(new Date(initialDate)); // référence de navigation
-const selectedDate = ref(new Date(initialDate)); // jour choisi par l'utilisateur
+const currentDate = ref(new Date(initialDate)); 
+const selectedDate = ref(new Date(initialDate));
 
 const choisirDate = (date, sundayDirection = 1) => {
   const visibleDate = new Date(date);
-  // Un dimanche reste dans la chronologie, mais n'est pas une date sélectionnable.
+ 
   if (visibleDate.getDay() === 0) {
     visibleDate.setDate(visibleDate.getDate() + sundayDirection);
   }
@@ -436,7 +444,7 @@ const afficherVueJour = (date) => {
             />
           </div>
 
-         <!-- <div class="maintenance-filter">
+         <div class="maintenance-filter">
           <v-checkbox
             v-for="filter in MAINTENANCE_FILTERS"
             :key="filter.value"
@@ -446,7 +454,7 @@ const afficherVueJour = (date) => {
             density="compact"
             hide-details
           />
-        </div> -->
+        </div>
 
         <v-radio-group
           v-model="maintenanceFilter"

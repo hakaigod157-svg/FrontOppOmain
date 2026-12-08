@@ -420,6 +420,9 @@ export const useDemandeMaintenance = defineStore("demandeMaintenance", {
                 this.loading = false;
             }
         },
+
+
+        
         async insertDemande(demandeCode, payload) {
             const sessionId = localStorage.getItem("sessionId");
             const { handleLogout } = useLogout();

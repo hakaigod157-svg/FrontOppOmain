@@ -86,6 +86,28 @@ const router = useRouter();
 const libelleTypeMaintenance = (entry) =>
   String(entry?.enum_CODE ??  entry ?? "").trim();
 
+const iconeTypeMaintenance = (type) => {
+  const normalizedType = String(type ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  if (normalizedType.includes("ponct")) return "mdi-wrench";
+  if (normalizedType.includes("prevent")) return "mdi-engine";
+  if (normalizedType.includes("assur")) return "mdi-shield-car";
+  if (normalizedType.includes("visite") || normalizedType.includes("tec")) {
+    return "mdi-car-cog";
+  }
+
+  const types = [...new Set(
+    (demandeStore.typeMaintenance || [])
+      .map(libelleTypeMaintenance)
+      .filter(Boolean)
+  )].sort((first, second) => first.localeCompare(second));
+  const index = types.indexOf(type);
+  return ["mdi-wrench", "mdi-engine", "mdi-shield-car", "mdi-car-cog"][index] || "mdi-wrench";
+};
+
 const legendItems = computed(() => {
   const types = [...new Set(
     (demandeStore.typeMaintenance || []).map(libelleTypeMaintenance).filter(Boolean)
@@ -94,8 +116,9 @@ const legendItems = computed(() => {
   return [
     ...types.map((type) => ({
       label: type,
-      type: "swatch",
-      color: getMaintenanceTypeColor(type, demandeStore.typeMaintenance)
+      type: "badge",
+      color: getMaintenanceTypeColor(type, demandeStore.typeMaintenance),
+      icon: iconeTypeMaintenance(type)
     })),
     // { label: "Demande à sélectionner", type: "dot" },
     { label: "Étape terminée", type: "validated" }
@@ -150,7 +173,7 @@ const creerEvenementDepuisEtape = (etape, index) => {
     isNotInProgress: false,
     isUnselected: false,
     color: getMaintenanceTypeColor(type, demandeStore.typeMaintenance),
-    icon: "mdi-wrench"
+    icon: iconeTypeMaintenance(type)
   };
 };
 
@@ -456,7 +479,7 @@ const afficherVueJour = (date) => {
           />
         </div>
 
-        <v-radio-group
+        <!-- <v-radio-group
           v-model="maintenanceFilter"
           hide-details
           class="maintenance-filter"
@@ -467,7 +490,7 @@ const afficherVueJour = (date) => {
             :label="filter.title"
             :value="filter.value"
           />
-        </v-radio-group>
+        </v-radio-group> -->
 
           <v-btn-toggle
             v-model="currentView"

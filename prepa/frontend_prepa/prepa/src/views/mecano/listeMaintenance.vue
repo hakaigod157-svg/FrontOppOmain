@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import TableVirtuelle from "@/components/mecano/TableVirtuelle.vue";
 import FilterRadioCard from "@/components/mecano/UI/FilterRadioCard.vue";
 import DetailMaintenance from "@/components/mecano/Maintenance/DetailMaintenance.vue";
+import CalendarLegend from "@/components/mecano/Calendrier/CalendarLegend.vue";
 import { maintStore } from "@/store/Maintenance/maintenance_store";
 import { useEtapeStore } from "@/store/Maintenance/etape_store";
 import { useDemandeMaintenance } from "@/store/Maintenance/demande_store";
@@ -103,6 +104,13 @@ const maintenancesFiltrees = computed(() => (storeMtnce.maintnces || []).filter(
   (typeFilter.value.includes("*") || typeFilter.value.includes(item.maint_TYPE)) &&
   (statusFilter.value.includes("*") || statusFilter.value.includes(getStatusText(item)))
 ));
+
+
+
+const getCategorieAction =async ()=>{
+  await storeMtnce.getCategorieAction()
+}
+
 
 const getStatusCellStyle = (item) => {
   const s = String(item?.statut || "").toUpperCase().trim();
@@ -266,7 +274,13 @@ const voir = (item) => {
       <FilterRadioCard v-model="statusFilter" title="État" icon="mdi-list-status" :options="maintenanceStatusOptions" />
     
   </div>
-
+<div>
+  <v-btn
+  @click=getCategorieAction()
+  >
+TEST
+</v-btn>
+</div>
     <!-- Table -->
     <TableVirtuelle
       :headers="headersMaintenance"
@@ -328,11 +342,11 @@ const voir = (item) => {
       </template>
     </TableVirtuelle>
 
-    <!-- <CalendarLegend
+    <CalendarLegend
       :items="maintenanceLegendItems"
-      title="Type et statut"
+      title="Types de maintenance"
       label="Légende de la liste des maintenances"
-    /> -->
+    />
 
     <v-dialog
       v-if="dialogVisible"

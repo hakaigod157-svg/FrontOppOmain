@@ -22,60 +22,7 @@ export const useEtapeStore = defineStore("etapeStore", {
     }),
 
     actions: {
-        // async getListeEtapes(natureEtape , classFction) {
-        //     const sessionId = localStorage.getItem("sessionId");
-        //     const { handleLogout } = useLogout();
-
-        //     this.loading = true;
-        //     try {
-        //         const response = await axios.get(
-        //             Config.SERVER_URL + "api/getEtapeListe",
-        //             {
-        //                 headers: {
-        //                     Authorization: sessionId
-        //                 },
-        //                 params:{
-        //                     NATURE: natureEtape,
-        //                     CLASSIFICATION : classFction
-        //                 }
-        //             }
-        //         );
-        //         if (Array.isArray(response.data)) {
-        //             this.etapes = response.data.map(
-        //                 (etp) => ({ ...etp })
-        //             );
-        //         } else if (
-        //             response.data &&
-        //             Array.isArray(response.data.target)
-        //         ) {
-        //             this.etapes = response.data.target.map(
-        //                 (etp) => ({ ...etp })
-        //             );
-        //         } else {
-        //             this.etapes = [];
-        //             console.log(
-        //                 "Tsisy etape ho an'io type io ao am base fa mande requeten'ise"
-        //             );
-        //         }
-        //         return this.etapes;
-        //     } catch (error) {
-        //         console.error(
-        //             "Erreur lors du chargement des demandes :",
-        //             error
-        //         );
-        //         this.etapes = [];
-        //         await handleLogout();
-        //     } finally {
-        //         this.loading = false;
-        //     }
-        // },
-
-
-
-
-
-
-        //Liste étape preparation -> TABLE ETAPE_LIGNE  makany am COl ETAPE 
+       //Liste étape preparation -> TABLE ETAPE_LIGNE  makany am COl ETAPE 
 
         async getListePrepaMaint(maintCode){
             if (!maintCode) {
@@ -944,6 +891,37 @@ export const useEtapeStore = defineStore("etapeStore", {
                         params : {
                             MAINT_CODE_LIGNE : maintCode,
                             MAINT_ETAPE_LIGNE : etapeLigne,
+                        },
+                        headers: {Authorization : sessionId },
+                    }
+                );
+                console.log(response.data);
+                
+              } catch (error) {
+                console.error("Erreur de DELETE de la date :", error);
+                if (error.response?.status === 401) {
+                    await handleLogout();
+                }
+                return null;
+            } finally {
+                this.loading = false;
+            }
+            
+        },
+
+        
+        async DeleteDateREAL(maintCode,intervReal){
+            const sessionId = localStorage.getItem("sessionId");
+            const { handleLogout } = useLogout();
+
+              this.loading = true;
+              try {
+              const response = await axios.post(
+                Config.SERVER_URL + "api/DeleteDateREAL" ,null, 
+                    {
+                        params : {
+                            MAINT_CODE_REAL : maintCode,
+                            MAINT_INTERV_REAL : intervReal,
                         },
                         headers: {Authorization : sessionId },
                     }

@@ -9,7 +9,7 @@ import FormDialog from "@/components/mecano/Demande/FormDialog.vue";
 import EditDialog from "@/components/mecano/Demande/EditDialog.vue";
 import ValidationDemande from "@/components/mecano/Demande/ValidationDemande.vue";
 import DetailMaintenance from "@/components/mecano/Maintenance/DetailMaintenance.vue";
-// import CalendarLegend from "@/components/mecano/Calendrier/CalendarLegend.vue";
+import CalendarLegend from "@/components/mecano/Calendrier/CalendarLegend.vue";
 
 import { useDemandeMaintenance } from "@/store/Maintenance/demande_store";
 import { useEtapeStore } from "@/store/Maintenance/etape_store";
@@ -506,11 +506,11 @@ onMounted(async () => {
       </template>
     </TableVirtuelle>
 
-    <!-- <CalendarLegend
+    <CalendarLegend
       :items="demandeLegendItems"
-      title="Type et statut"
+      title="Types de maintenance"
       label="Légende de la liste des demandes"
-    /> -->
+    />
 
     <!-- Dialog détail demande / étapes avec background blur -->
     <v-dialog

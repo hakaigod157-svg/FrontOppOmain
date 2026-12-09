@@ -22,6 +22,12 @@ const deleteDate = async (maintCode, etapeLigne) => {
   await chargerDonneesEtEtapes(false);
 };
 
+const deleteDateReal = async (maintCode, intervReal) => {
+  if (demandeCloturee.value) return;
+  await storeEtape.DeleteDateREAL(maintCode, intervReal);
+  await chargerDonneesEtEtapes(false);
+};
+
 
 
 // ═══════════════════════════════════════════════════════════════
@@ -77,7 +83,9 @@ const loadingCloture = ref(false);
 const demandeTerminee = ref(false);
 const dialogConfirmationCloture = ref(false);
 const dialogConfirmationDeleteDate = ref(false);
+const dialogConfirmationDeleteDateReal = ref(false);
 const etapeASupprimerDate = ref(null);
+const realASupprimerDate = ref(null);
 const loadingDeleteDate = ref(false);
 
 // Données reliées, chargées par synchroniserDonnees()
@@ -266,8 +274,7 @@ const etapeTechnique = computed(() => {
   const classification = display.value.classification.trim().toLocaleUpperCase();
   return (
     etapesPrepa.value.find(
-      (e) => String(e.etape_LIBELLE || "").trim().toLocaleUpperCase() === classification
-    ) || null // renvoie l'étape complète, y compris .code
+      (e) => String(e.etape_LIBELLE || "").trim().toLocaleUpperCase() === classification ) || null // renvoie l'étape complète, y compris .code
   );
 });
 const interventionCloturee = computed(() => !!etapeTechnique.value?.valide);
@@ -350,15 +357,10 @@ const listEtape = async () => {
     ]);
     const valeursEtapeActuelle = [
       etapeActuelle?.etape_CODE,
-      etapeActuelle?.ETAPE_CODE,
       etapeActuelle?.maint_ETAPE_CODE,
-      etapeActuelle?.MAINT_ETAPE_CODE,
       etapeActuelle?.etape_EN_COURS,
-      etapeActuelle?.ETAPE_EN_COURS,
       etapeActuelle?.etape_LIBELLE,
-      etapeActuelle?.ETAPE_LIBELLE,
       etapeActuelle?.maint_ETAPE_LIGNE,
-      etapeActuelle?.MAINT_ETAPE_LIGNE,
     ].map((value) => String(value ?? "").trim().toLocaleUpperCase()).filter(Boolean);
 
     etapesPrepa.value = (Array.isArray(rows) ? rows : []).map((r, index) => {
@@ -767,6 +769,24 @@ const confirmerDeleteDate = async () => {
     await deleteDate(getMaintCode(), etapeASupprimerDate.value.etape_LIBELLE);
     dialogConfirmationDeleteDate.value = false;
     etapeASupprimerDate.value = null;
+  } finally {
+    loadingDeleteDate.value = false;
+  }
+};
+
+const ouvrirDialogDeleteDateReal = (item) => {
+  if (demandeCloturee.value) return;
+  realASupprimerDate.value = item;
+  dialogConfirmationDeleteDateReal.value = true;
+};
+
+const confirmerDeleteDateReal = async () => {
+  if (demandeCloturee.value || !realASupprimerDate.value) return;
+  loadingDeleteDate.value = true;
+  try {
+    await deleteDateReal(getMaintCode(), realASupprimerDate.value.etape_LIBELLE);
+    dialogConfirmationDeleteDateReal.value = false;
+    realASupprimerDate.value = null;
   } finally {
     loadingDeleteDate.value = false;
   }
@@ -1490,6 +1510,16 @@ const openRealPJPreview = (item) =>
                   <template v-if="item.etape_DATE">
                     <v-icon size="16" color="green-darken-1" class="mr-1">mdi-check-circle</v-icon>
                     <span class="cell-text">{{ formatDate(item.etape_DATE) }}</span>
+                    <v-btn
+                      size="x-medium"
+                      :color="demandeCloturee ? 'grey' : 'error'"
+                      :disabled="demandeCloturee"
+                      density="compact"
+                      class="ml-1"
+                      @click="ouvrirDialogDeleteDateReal(item)"
+                    >
+                      <v-icon size="15">mdi-close</v-icon>
+                    </v-btn>
                   </template>
                   <template v-else>
                     <span class="text-grey text-caption">—</span>
@@ -1679,6 +1709,38 @@ const openRealPJPreview = (item) =>
             variant="flat"
             :loading="loadingDeleteDate"
             @click="confirmerDeleteDate"
+          >
+            Supprimer
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+
+
+
+
+     <v-dialog v-model="dialogConfirmationDeleteDateReal" max-width="460">
+      <v-card>
+        <v-card-title class="text-h6">Supprimer la date ?</v-card-title>
+        <v-card-text>
+          Confirmez-vous la suppression de la date pour l'étape
+          <strong>{{ realASupprimerDate?.etape_LIBELLE }}</strong> ?
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn
+            variant="text"
+            :disabled="loadingDeleteDate"
+            @click="dialogConfirmationDeleteDateReal = false"
+          >
+            Annuler
+          </v-btn>
+          <v-btn
+            color="error"
+            variant="flat"
+            :loading="loadingDeleteDate"
+            @click="confirmerDeleteDateReal"
           >
             Supprimer
           </v-btn>

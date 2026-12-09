@@ -212,20 +212,23 @@ const save = async () => {
     class="demande-dialog"
     :persistent="loading"
   >
-    <v-card class="pa-2">
-      <v-card-title class="d-flex align-center">
-        <span>Nouvelle demande de maintenance</span>
-        <v-spacer />
+    <v-card class="form-dialog-card" rounded="lg">
+      <div class="form-dialog-header">
+        <div class="header-spacer" aria-hidden="true" />
+        <div class="form-dialog-heading">
+          <h1 class="form-dialog-title">Nouvelle demande de maintenance</h1>
+        </div>
         <v-btn
           icon="mdi-close"
           variant="text"
           size="small"
+          color="#0b3b17"
           :disabled="loading"
           @click="fermer"
         />
-      </v-card-title>
+      </div>
 
-      <v-card-text>
+      <v-card-text class="px-0 pb-2">
         <v-alert
           v-if="erreur"
           type="error"
@@ -246,12 +249,13 @@ const save = async () => {
               label="Code de la demande"
               variant="outlined"
               density="compact"
+              color="#0b3b17"
               :loading="preparing"
               readonly
             />
           </v-col>
 
-          <!-- DATE -->
+          <!-- DATE
           <v-col cols="12" md="6">
             <v-text-field
               v-model="form.DEMANDE_DATE"
@@ -259,9 +263,10 @@ const save = async () => {
               type="date"
               variant="outlined"
               density="compact"
+              color="#0b3b17"
               readonly
             />
-          </v-col>
+          </v-col> -->
 
             <!-- TYPE -->
           <v-col cols="12" md="6">
@@ -271,6 +276,7 @@ const save = async () => {
               label="Type de demande"
               variant="outlined"
               density="compact"
+              color="#0b3b17"
               placeholder="Choisir le type de Maintenance"
               clearable
               required
@@ -286,6 +292,7 @@ const save = async () => {
               label="Voiture"
               variant="outlined"
               density="compact"
+              color="#0b3b17"
               clearable
               placeholder="Entrez l'Immatriculation du véhicule"
               required
@@ -299,6 +306,7 @@ const save = async () => {
               label="Marque"
               variant="outlined"
               density="compact"
+              color="#0b3b17"
               placeholder="La marque est optionnelle"
             />
           </v-col>
@@ -330,6 +338,7 @@ const save = async () => {
               v-model="form.DEMANDE_DESCR"
               label="Description de la demande"
               variant="outlined"
+              color="#0b3b17"
               required
               rows="4"
             />
@@ -337,13 +346,14 @@ const save = async () => {
         </v-row>
       </v-card-text>
 
-      <v-card-actions class="justify-end">
-        <v-btn variant="text" :disabled="loading" @click="fermer">
+      <v-card-actions class="justify-end px-0 pt-2">
+        <v-btn variant="text" class="text-none" :disabled="loading" @click="fermer">
           Annuler
         </v-btn>
         <v-btn
-          color="primary"
+          color="#0b3b17"
           variant="flat"
+          class="text-none px-5 font-weight-bold"
           :loading="loading"
           :disabled="loading || preparing || !form.DEMANDE_CODE"
           @click="save"
@@ -354,6 +364,63 @@ const save = async () => {
     </v-card>
   </v-dialog>
 </template>
+
+<style scoped lang="scss">
+.form-dialog-card {
+  width: 100%;
+  background: rgba(248, 255, 249, 0.82);
+  -webkit-backdrop-filter: blur(28px) saturate(145%);
+  backdrop-filter: blur(28px) saturate(145%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 20px 52px rgba(7, 36, 17, 0.14);
+  padding: 24px 28px 24px;
+  position: relative;
+}
+
+.form-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.form-dialog-heading {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.header-spacer {
+  width: 36px;
+}
+
+.form-dialog-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: #212121;
+  font-family: inherit;
+  margin: 0;
+}
+
+.form-dialog-card :deep(.v-field) {
+  background-color: rgba(255, 255, 255, 0.85);
+  border-radius: 8px;
+}
+
+.form-dialog-card :deep(.v-field__outline) {
+  --v-field-border-opacity: 1;
+  color: rgba(11, 59, 23, 0.28);
+}
+
+.form-dialog-card :deep(.v-field:hover .v-field__outline) {
+  color: rgba(11, 59, 23, 0.55);
+}
+
+.form-dialog-card :deep(.v-field--focused .v-field__outline) {
+  color: #0b3b17;
+}
+</style>
 
 <style>
 /* Non scopé : le v-dialog est téléporté à la racine du <body> */

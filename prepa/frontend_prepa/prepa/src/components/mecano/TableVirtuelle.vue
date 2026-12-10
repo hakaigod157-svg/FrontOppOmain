@@ -44,7 +44,8 @@ const props = defineProps({
     type: Array,
     default: () => [
       "demande_KM",
-      "maint_KM"
+      "maint_KM",
+      "maint_KM_SORTIE"
     ]
   },
 

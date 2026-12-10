@@ -139,15 +139,15 @@ const headersDemandes = [
     sortable: true,
     align: "center",
   },
-  { title: "Code", key: "demande_CODE" },
+  { title: "Code", key: "demande_CODE", width:"90px" },
   // { title: "Date Création", key: "demande_DATE_CRE" },
   // { title: "Date", key: "demande_DATE" },
-  { title: "Voiture", key: "demande_VOITURE" },
-  { title: "KM", key: "demande_KM" },
-  { title: "Marque", key: "demande_MARQUE" },
-  { title: "Type", key: "demande_TYPE" },
+  { title: "Voiture", key: "demande_VOITURE",width:"100px" },
+  { title: "KM", key: "demande_KM",width:"90px" },
+  { title: "Marque", key: "demande_MARQUE", width:"90px" },
+  { title: "Type", key: "demande_TYPE",width:"150px" },
   { title: "Auteur", key: "demande_AUTEUR" ,width:"90px"},
-  { title: "Description", key: "demande_DESCR" , width:"500px" },
+  { title: "Description", key: "demande_DESCR" , width:"450px" },
   {
     title: "État", key: "statut", align: "center", width: "160px", cellProps: ({ item }) => ({
       style: getStatusCellStyle(item),
@@ -184,11 +184,8 @@ const formatDate = (date) => {
 
 const getDemandeDateCreation = (item) =>
   item?.demande_DATE_CRE ??
-  item?.DEMANDE_DATE_CRE ??
   item?.demande_DATECRE ??
-  item?.DEMANDE_DATECRE ??
   item?.demande_DATE ??
-  item?.DEMANDE_DATE ??
   null;
 
 const demandeStatuses = [

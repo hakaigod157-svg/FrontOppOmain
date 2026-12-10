@@ -9,6 +9,7 @@ export const maintStore = defineStore("maintStore", {
         maintnces: [],
         voitMtnce : [],
         categorie : [],
+        realisation : [],
         loading: false,
     }),
 
@@ -155,5 +156,60 @@ export const maintStore = defineStore("maintStore", {
                 this.loading = false;
             }
         },
+
+        async ListeEtapeReal(classification){
+            const sessionId = localStorage.getItem("sessionId");
+            const { handleLogout } = useLogout();
+            const maintClassification = String(classification ?? "").trim();
+            this.loading = true;
+            try {
+                if (!sessionId || !maintClassification) {
+                    this.realisation = [];
+                    return this.realisation;
+                }
+                console.log("Appel api/getRealisation avec MAINT_CLASSIFICATION :", maintClassification);
+                const response = await axios.get(
+                    Config.SERVER_URL + "api/getRealisation",
+                    {
+                        headers: {
+                            Authorization: sessionId
+                        },
+                        params: {
+                            MAINT_CLASSIFICATION: maintClassification
+                        }
+                    }
+                );
+                console.log("Réponse api/getRealisation :", response.data);
+              
+                if (Array.isArray(response.data)) {
+                    this.realisation = response.data.map((etape) =>
+                        typeof etape === "string" ? etape : { ...etape }
+                    );
+                } else if (
+                    response.data &&
+                    Array.isArray(response.data.target)
+                ) {
+                    this.realisation = response.data.target.map((etape) =>
+                        typeof etape === "string" ? etape : { ...etape }
+                    );
+                } else {
+                    this.realisation = [];
+                    console.log(
+                        "vide be base de mtnce, tsy misy na 1 ary"
+                    );
+                }
+                return this.realisation;
+            } catch (error) {
+                console.error(
+                    "Erreur lors du chargement des demandes :",
+                    error
+                );
+                this.realisation = [];
+                await handleLogout();
+                return this.realisation;
+            } finally {
+                this.loading = false;
+            }   
+        }
     }
 });

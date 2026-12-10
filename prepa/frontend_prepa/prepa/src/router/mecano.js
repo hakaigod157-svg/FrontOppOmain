@@ -7,6 +7,7 @@ import EditDemande from "@/views/mecano/editDemande.vue";
 // import Calendrier from "@/views/mecano/calendrier.vue";
 import Calendrier from "@/views/mecano/calendrier/Calendrier.vue";
 import FicheVoiture from "@/views/mecano/FicheVoiture/FicheVoiture.vue";
+import TESTFICHE from "@/views/mecano/FicheVoiture/TESTFICHE.vue";
 import TypeReparation from "@/views/mecano/TypeReparation.vue";
 
 const { checkSessionID } = useCheckSessionID();
@@ -45,6 +46,11 @@ export default [
         path: "carsFile",
         name: "maintenance-cars-file",
         component: FicheVoiture,
+      },
+      {
+        path: "testFiche",
+        name: "maintenance-test-fiche",
+        component: TESTFICHE,
       },
       {
         path: "typeReparation",

@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref, computed, watch } from "vue";
 import { useDemandeMaintenance } from "@/store/Maintenance/demande_store";
+import { useVoitureStore } from "@/store/Maintenance/voiture_store";
 
 const props = defineProps({
   
@@ -22,6 +23,7 @@ const props = defineProps({
 const emit = defineEmits(["update:modelValue", "saved"]);
 
 const store = useDemandeMaintenance();
+const voitureStore = useVoitureStore();
 
 const loading = ref(false);
 const preparing = ref(false);
@@ -53,6 +55,7 @@ const form = reactive({
   DEMANDE_CODE: "",
   DEMANDE_DATE: dateDuJour(),
   DEMANDE_VOITURE: null,
+  DEMANDE_KM: null,
   DEMANDE_MARQUE: null,
   DEMANDE_TYPE: props.typeDemande,
   DEMANDE_AUTEUR: userID ?? "",
@@ -71,11 +74,38 @@ const resetForm = () => {
   erreur.value = "";
 };
 
+const getVoitureImmat = (v) =>
+  String(v?.voiture_IMMAT ?? v?.IMMATRICULATION ?? v?.immatriculation ?? v?.voit_NUM ?? "").trim();
+
+const getVoitureMarque = (v) =>
+  String(v?.voiture_MARQUE ?? v?.MARQUE ?? v?.marque ?? "").trim();
+
+const getVoitureModele = (v) =>
+  String(v?.voiture_MODELE ?? v?.MODELE ?? v?.modele ?? "").trim();
+
 const listeVoitNum = computed(() => {
-  return (store.voitures || [])
-    .map((v) => v.voit_NUM)
-    .filter(Boolean);
+  const byImmat = new Map();
+  for (const v of voitureStore.voiture || []) {
+    const immat = getVoitureImmat(v);
+    if (!immat || byImmat.has(immat)) continue;
+    byImmat.set(immat, {
+      title: immat,
+      value: immat,
+      marque: getVoitureMarque(v),
+      modele: getVoitureModele(v),
+    });
+  }
+  return Array.from(byImmat.values());
 });
+
+const filterVoitureOption = (_value, queryText, item) => {
+  const q = String(queryText ?? "").trim().toLowerCase();
+  if (!q) return true;
+  const raw = item?.raw ?? {};
+  return [raw.title, raw.marque, raw.modele].some((field) =>
+    String(field ?? "").toLowerCase().includes(q)
+  );
+};
 
 const listeTypesMaintenance = computed(() => {
   return (store.typeMaintenance || [])
@@ -97,7 +127,7 @@ const preparer = async () => {
     form.DEMANDE_TYPE = props.typeDemande;
   }
 
-  await store.getVoitureRhtra();
+  await voitureStore.ficheVoitureRHTRA();
   await store.getTypeMaint();
 
   if (form.DEMANDE_CODE) return;
@@ -143,14 +173,23 @@ watch(
   () => form.DEMANDE_VOITURE,
   async (immat) => {
     if (!immat) {
-      detailsVoiture.value = null; 
+      detailsVoiture.value = null;
       form.DEMANDE_KM = null;
+      form.DEMANDE_MARQUE = null;
       return;
     }
 
+    const voitureSelectionnee = (voitureStore.voiture || []).find(
+      (v) => getVoitureImmat(v) === String(immat).trim()
+    );
+    const marque = voitureSelectionnee ? getVoitureMarque(voitureSelectionnee) : "";
+    form.DEMANDE_MARQUE = marque || null;
+
     loadingDetails.value = true;
     try {
-      detailsVoiture.value = await store.getKmVoiture(immat);
+      const kmApi = await store.getKmVoiture(immat);
+      const kmFiche = voitureSelectionnee?.voiture_KM ?? voitureSelectionnee?.KM ?? voitureSelectionnee?.km ?? null;
+      detailsVoiture.value = kmApi ?? kmFiche;
       form.DEMANDE_KM = detailsVoiture.value;
     } finally {
       loadingDetails.value = false;
@@ -251,6 +290,8 @@ const save = async () => {
               density="compact"
               color="#0b3b17"
               :loading="preparing"
+              persistent-placeholder
+              hide-details="auto"
               readonly
             />
           </v-col>
@@ -278,6 +319,8 @@ const save = async () => {
               density="compact"
               color="#0b3b17"
               placeholder="Choisir le type de Maintenance"
+              persistent-placeholder
+              hide-details="auto"
               clearable
               required
             />
@@ -289,14 +332,34 @@ const save = async () => {
             <v-autocomplete
               v-model="form.DEMANDE_VOITURE"
               :items="listeVoitNum"
+              item-title="title"
+              item-value="value"
+              :custom-filter="filterVoitureOption"
               label="Voiture"
               variant="outlined"
               density="compact"
               color="#0b3b17"
               clearable
               placeholder="Entrez l'Immatriculation du véhicule"
+              persistent-placeholder
+              hide-details="auto"
               required
-            />
+            >
+              <template #item="{ props: itemProps, item }">
+                <v-list-item v-bind="itemProps" class="voiture-option">
+                  <template #title>
+                    <span class="voiture-option__immat">{{ item.raw.title }}</span>
+                  </template>
+                  <template #subtitle>
+                    <span v-if="item.raw.marque || item.raw.modele" class="voiture-option__meta">
+                      <span v-if="item.raw.marque" class="voiture-option__marque">{{ item.raw.marque }}</span>
+                      <span v-if="item.raw.marque && item.raw.modele" class="voiture-option__sep">•</span>
+                      <span v-if="item.raw.modele" class="voiture-option__modele">{{ item.raw.modele }}</span>
+                    </span>
+                  </template>
+                </v-list-item>
+              </template>
+            </v-autocomplete>
           </v-col>
 
           <!-- MARQUE -->
@@ -308,17 +371,33 @@ const save = async () => {
               density="compact"
               color="#0b3b17"
               placeholder="La marque est optionnelle"
+              persistent-placeholder
+              hide-details="auto"
             />
           </v-col>
 
           <v-col cols="12" md="6" class="vehicle-details-column">
-            <div v-if="loadingDetails" class="details-voiture details-voiture--loading">
-              <v-progress-linear indeterminate />
+            <div v-if="loadingDetails" class="km-readout km-readout--loading">
+              <span class="km-readout__label">Relevé kilométrique</span>
+              <v-progress-linear indeterminate color="#0b3b17" height="2" class="km-readout__progress" />
             </div>
-            <div v-else-if="detailsVoiture" class="details-voiture">
-              Km actuel du véhicule : {{ formatKm(detailsVoiture) }} km
+            <div
+              v-else
+              class="km-readout"
+              :class="{ 'km-readout--empty': detailsVoiture === null || detailsVoiture === undefined }"
+            >
+              <div class="km-readout__left">
+                <v-icon icon="mdi-counter" size="17" class="km-readout__icon" />
+                <span class="km-readout__label">Kilométrage actuel</span>
+              </div>
+              <div v-if="detailsVoiture !== null && detailsVoiture !== undefined" class="km-readout__value">
+                <strong>{{ formatKm(detailsVoiture) }}</strong>
+                <span>km</span>
+              </div>
+              <div v-else class="km-readout__empty">
+                ....
+              </div>
             </div>
-            <div v-else class="details-voiture-placeholder" aria-hidden="true" />
           </v-col>
         
         
@@ -339,6 +418,9 @@ const save = async () => {
               label="Description de la demande"
               variant="outlined"
               color="#0b3b17"
+              placeholder="Décrivez le problème ou l'intervention demandée"
+              persistent-placeholder
+              hide-details="auto"
               required
               rows="4"
             />
@@ -403,6 +485,13 @@ const save = async () => {
   margin: 0;
 }
 
+.form-dialog-card :deep(.v-field-label),
+.form-dialog-card :deep(.v-field-label--floating) {
+  opacity: 1;
+  color: #1c3120;
+  font-weight: 700;
+}
+
 .form-dialog-card :deep(.v-field) {
   background-color: rgba(255, 255, 255, 0.85);
   border-radius: 8px;
@@ -431,30 +520,132 @@ const save = async () => {
 }
 
 
-.details-voiture {
-  background: #eefff0;            /* fond différent du reste du formulaire */
-  border-left: 4px solid #0b3b17; /* petit trait de couleur à gauche */
+.km-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 12px;
+  background: #ffffff;
+  border: 1px solid #cfd9d0;
   border-radius: 6px;
-  padding: 12px 16px;
+}
+
+.km-readout--loading {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+}
+
+.km-readout__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.km-readout__icon {
+  color: #285b2a;
+  flex-shrink: 0;
+}
+
+.km-readout__label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #526052;
+  white-space: nowrap;
+}
+
+.km-readout__value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.km-readout__value strong {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #132215;
+  letter-spacing: 0.02em;
+}
+
+.km-readout__value span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #5f6e60;
+  text-transform: uppercase;
+}
+
+.km-readout--empty {
+  background: rgba(255, 255, 255, 0.7);
+  border-color: rgba(11, 59, 23, 0.22);
+}
+
+.km-readout__empty {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #6b796c;
+  white-space: nowrap;
+}
+
+.km-readout__progress {
+  border-radius: 2px;
 }
 
 .vehicle-details-column {
-  min-height: 64px;
-}
-
-.details-voiture-placeholder,
-.details-voiture--loading {
-  min-height: 40px;
-}
-
-.details-voiture--loading {
-  display: flex;
-  align-items: center;
+  min-height: 52px;
 }
 
 .details-titre {
   font-weight: 600;
   margin-bottom: 6px;
   color: #1976d2;
+}
+
+.voiture-option {
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+  border-bottom: 1px solid rgba(11, 59, 23, 0.08);
+}
+
+.voiture-option:last-child {
+  border-bottom: none;
+}
+
+.voiture-option__immat {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  color: #0b3b17;
+  line-height: 1.25;
+}
+
+.voiture-option__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+.voiture-option__marque {
+  font-weight: 600;
+  color: #285b2a;
+}
+
+.voiture-option__sep {
+  color: #829782;
+}
+
+.voiture-option__modele {
+  color: #526052;
 }
 </style>

@@ -61,6 +61,7 @@ const headersMaintenance = [
       class: "statut-col-td",
     }),
   },
+  {title : "Kilometrage Sortie", key: "maint_KM_SORTIE", align: "center", width: "120px"},
   // { title: "Étape en cours", key: "etape_EN_COURS" , width:"150px" },
   // { title: "Durée en jours", key: "duree" , align: "center"},
   { title: "Actions", key: "actions", sortable: true, align: "center" },
@@ -185,13 +186,10 @@ const chargerMaintenances = async () => {
         item.statut = "TERMINÉE";
         item.dateCloture =
           item.maint_DATE_CLOTURE ??
-          item.MAINT_DATE_CLOTURE ??
+          
           demande?.demande_DATE_CLOTURE ??
-          demande?.DEMANDE_DATE_CLOTURE ??
           item.maint_DATEMODIF ??
-          item.MAINT_DATEMODIF ??
           demande?.demande_DATE_MODIF ??
-          demande?.DEMANDE_DATE_MODIF ??
           null;
       } else if (etat === 2) {
         item.statut = "EN COURS";
@@ -206,9 +204,10 @@ const chargerMaintenances = async () => {
               null;
           }
         }
-      }  else {
-        item.statut = "ATTENTE VALIDATION";
-      }
+      }  
+      // else {
+      //   item.statut = "ATTENTE VALIDATION";
+      // }
     })
   );
 };

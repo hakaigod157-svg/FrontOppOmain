@@ -51,6 +51,8 @@ export const useVoitureStore = defineStore("voitureStore", {
                     await handleLogout();
                 }
                 return null;
+            } finally {
+                this.loading = false;
             }
         },
         

@@ -178,10 +178,42 @@ const listeTypesExecution = computed(() => codesEnum(storeEtape.exect));
 const listeFournisseurs = computed(() => codesEnum(storeEtape.fournisseurs));
 const listeMarquePiece = computed(() => codesEnum(storeEtape.marques));
 const listeReferences = computed(() => codesEnum(storeEtape.reference));
+
 const listeLibellesEtape = computed(() => [
   ...new Set(
     (storeEtape.parametre || [])
       .map((e) => String(e?.code ?? "").trim())
+      .filter(Boolean)
+  ),
+]);
+
+const extractRealisationLabel = (e) => {
+  if (typeof e === "string") return e.trim();
+  if (!e || typeof e !== "object") return "";
+  const candidate = first(
+    e.code,
+    e.CODE,
+    e.enum_CODE,
+    e.ENUM_CODE,
+    e.enum_code,
+    e.etape_LIBELLE,
+    e.ETAPE_LIBELLE,
+    e.maint_ETAPE_LIBELLE,
+    e.maint_INTERV_REAL,
+    e.libelle,
+    e.LIBELLE,
+    e.etape_CODE,
+    e.ETAPE_CODE
+  );
+  if (candidate !== null) return String(candidate).trim();
+  const fallback = Object.values(e).find((v) => typeof v === "string" && v.trim());
+  return fallback ? fallback.trim() : "";
+};
+
+const listeRealisation = computed(() => [
+  ...new Set(
+    (storeMaint.realisation || [])
+      .map(extractRealisationLabel)
       .filter(Boolean)
   ),
 ]);
@@ -222,8 +254,12 @@ const display = computed(() => {
     classification:
       first(
         i.maint_CLASSIFICATION,
-        i.demande_CLASSIFICATION,
+        i.MAINT_CLASSIFICATION,
+        i.CLASSIFICATION,
         m.maint_CLASSIFICATION,
+        m.MAINT_CLASSIFICATION,
+        m.CLASSIFICATION,
+        i.demande_CLASSIFICATION,
         d.demande_CLASSIFICATION
       ) ?? "",
     description:
@@ -305,23 +341,45 @@ const peutAjouterRealisation = computed(
 /** Retrouve la maintenance, la demande et le km reliés à l'élément affiché. */
 const synchroniserDonnees = async () => {
   const i = itemData.value;
-  const dmdCode = i.demande_CODE || i.maint_DEMANDE;
+  const dmdCode = first(i.demande_CODE, i.DEMANDE_CODE, i.maint_DEMANDE);
+  const maintCode = first(i.maint_CODE, i.MAINT_CODE, i.maint_CODE_LIGNE);
 
   linkedMaintenance.value = null;
   linkedDemande.value = null;
   fetchedKm.value = null;
 
+  const trouverMaintenance = () => {
+    const norm = (val) => String(val ?? "").trim().toUpperCase();
+    const dmdNorm = norm(dmdCode);
+    const maintNorm = norm(maintCode);
+
+    return (
+      (storeMaint.maintnces || []).find((m) => {
+        const mDmd = norm(first(m.maint_DEMANDE, m.MAINT_DEMANDE));
+        const mCode = norm(first(m.maint_CODE, m.MAINT_CODE));
+        return (dmdNorm && mDmd === dmdNorm) || (maintNorm && mCode === maintNorm);
+      }) ?? null
+    );
+  };
+
   if (!storeMaint.maintnces?.length) {
     await essayer(() => storeMaint.getMaintenances(), "Erreur chargement maintenances :");
   }
 
-  if (dmdCode) {
-    linkedMaintenance.value =
-      (storeMaint.maintnces || []).find(
-        (m) => m.maint_DEMANDE === dmdCode || (i.maint_CODE && m.maint_CODE === i.maint_CODE)
-      ) ?? null;
+  if (dmdCode || maintCode) {
+    linkedMaintenance.value = trouverMaintenance();
 
-    let demande = (storeDemande.demandes || []).find((d) => d.demande_CODE === dmdCode);
+    // Si la demande vient d'être validée, rafraîchir la liste des maintenances pour récupérer sa classification
+    if (!linkedMaintenance.value) {
+      await essayer(() => storeMaint.getMaintenances(), "Erreur rafraîchissement maintenances :");
+      linkedMaintenance.value = trouverMaintenance();
+    }
+  }
+
+  if (dmdCode) {
+    let demande = (storeDemande.demandes || []).find(
+      (d) => String(d.demande_CODE ?? d.DEMANDE_CODE ?? "").trim() === String(dmdCode).trim()
+    );
     const etat = i.demande_ETAT ?? demande?.demande_ETAT;
     if (!demande || etat == null) {
       demande =
@@ -433,8 +491,17 @@ const chargerDonneesEtEtapes = async (choisirOnglet = true) => {
   loadingEtapes.value = true;
   try {
     await synchroniserDonnees();
-    await listEtape();
-    await listEtapeReal();
+    const classification = String(displayClassification.value ?? "").trim();
+    await Promise.all([
+      listEtape(),
+      listEtapeReal(),
+      classification
+        ? essayer(
+            () => storeMaint.ListeEtapeReal(classification),
+            "Erreur chargement étapes réalisation :"
+          )
+        : Promise.resolve((storeMaint.realisation = [])),
+    ]);
     if (choisirOnglet) choisirOngletInitial();
   } finally {
     loadingEtapes.value = false;
@@ -455,6 +522,21 @@ const chargerReferences = () =>
 onMounted(async () => {
   await Promise.all([chargerReferences(), chargerDonneesEtEtapes()]);
 });
+
+watch(
+  displayClassification,
+  async (classification) => {
+    const classif = String(classification ?? "").trim();
+    if (classif) {
+      await essayer(
+        () => storeMaint.ListeEtapeReal(classif),
+        "Erreur chargement étapes réalisation :"
+      );
+    } else {
+      storeMaint.realisation = [];
+    }
+  }
+);
 
 watch(
   () => props.maintenance,
@@ -695,10 +777,17 @@ const corrigerPrix = (item) => {
   if (prixInvalide(item.prix)) item.prix = null;
 };
 
-const ouvrirDialogAjoutReal = () => {
+const ouvrirDialogAjoutReal = async () => {
   if (!peutAjouterRealisation.value) return;
   formAjoutReal.value = formAjoutVide();
   erreurAjoutReal.value = "";
+  const classification = String(displayClassification.value ?? "").trim();
+  if (classification) {
+    await essayer(
+      () => storeMaint.ListeEtapeReal(classification),
+      "Erreur chargement étapes réalisation :"
+    );
+  }
   dialogAjoutReal.value = true;
 };
 
@@ -1780,7 +1869,8 @@ const openRealPJPreview = (item) =>
             <v-col cols="12">
               <v-autocomplete
                 v-model="formAjoutReal.intervReal"
-                :items="listeLibellesEtape"
+               
+                :items="listeRealisation"
                 label="Intervention / Libellé de l'étape *"
                 placeholder="Ex: Changement filtre à huile..."
                 variant="outlined"

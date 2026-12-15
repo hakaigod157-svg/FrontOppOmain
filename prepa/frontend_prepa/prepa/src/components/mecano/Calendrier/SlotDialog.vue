@@ -128,6 +128,7 @@ const emit = defineEmits(["update:modelValue", "open-day", "open-maintenance"]);
 
 <style scoped lang="scss">
 .slot-dialog-card {
+   background: rgba(248, 255, 249, 0.82);
   border-radius: 12px;
 }
 

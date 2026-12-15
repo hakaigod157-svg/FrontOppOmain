@@ -25,8 +25,7 @@ const highlightedMaintenanceCode = computed(() =>
 );
 const getMaintenanceCode = (item) =>
   String(
-    item?.maint_CODE || item?.MAINT_CODE || item?.maint_code ||
-    item?.MAINT_CODE_LIGNE || item?.MAINT_CODE_REAL ||
+    item?.maint_CODE ||  item?.maint_code ||
     item?.maint_CODE_LIGNE || item?.maint_CODE_REAL || ""
   ).trim();
 
@@ -178,8 +177,8 @@ const chargerMaintenances = async () => {
         (d) => d.demande_CODE === item.maint_DEMANDE
       );
       item.demandeDateCreation =
-        demande?.demande_DATE_CRE ?? demande?.DEMANDE_DATE_CRE ??
-        demande?.demande_DATECRE ?? demande?.DEMANDE_DATECRE ?? null;
+        demande?.demande_DATE_CRE ??
+        demande?.demande_DATECRE?? null;
       const etat = Number(demande?.demande_ETAT ?? 0);
 
       if (etat === 99) {
@@ -273,13 +272,13 @@ const voir = (item) => {
       <FilterRadioCard v-model="statusFilter" title="État" icon="mdi-list-status" :options="maintenanceStatusOptions" />
     
   </div>
-<div>
+ <div>
   <v-btn
   @click=getCategorieAction()
   >
-TEST
+
 </v-btn>
-</div>
+</div> 
     <!-- Table -->
     <TableVirtuelle
       :headers="headersMaintenance"

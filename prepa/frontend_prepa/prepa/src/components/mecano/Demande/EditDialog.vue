@@ -483,6 +483,7 @@ const enregistrer = async () => {
 <style>
 /* Non scopé : le v-dialog est téléporté à la racine du <body> */
 .demande-dialog .v-overlay__scrim {
+  background: rgba(248, 255, 249, 0.82);
   opacity: 0.35;
   backdrop-filter: blur(25px);
   -webkit-backdrop-filter: blur(25px);

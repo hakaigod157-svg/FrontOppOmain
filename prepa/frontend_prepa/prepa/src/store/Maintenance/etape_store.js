@@ -154,7 +154,6 @@ export const useEtapeStore = defineStore("etapeStore", {
                         }
                     }
                 );
-                // console.log("Étape en cours récupérée depuis l'API :", response.data);
 
                 if (response.status === 204 || !response.data) {
                     this.etapeEnCours = null;
@@ -431,9 +430,7 @@ export const useEtapeStore = defineStore("etapeStore", {
         
         ////////////////////////////////////////////////////////////////////////////////////
 
-        /**
-         * Récupérer la PJ d'une étape (retourne hex/base64/data URL)
-         */
+        
         async fetchEtapePrepaPJ(maintCode, etapeLigne) {
             const sessionId = localStorage.getItem("sessionId");
             const { handleLogout } = useLogout();
@@ -853,8 +850,6 @@ export const useEtapeStore = defineStore("etapeStore", {
                     }
                 );
 
-                console.log("Liste Etape mAj :", response.data);
-
                 let data = response.data;
                 if (data && Array.isArray(data.target)) {
                     data = data.target;
@@ -885,7 +880,7 @@ export const useEtapeStore = defineStore("etapeStore", {
 
               this.loading = true;
               try {
-              const response = await axios.post(
+               await axios.post(
                 Config.SERVER_URL + "api/DeleteDate" ,null, 
                     {
                         params : {
@@ -895,7 +890,7 @@ export const useEtapeStore = defineStore("etapeStore", {
                         headers: {Authorization : sessionId },
                     }
                 );
-                console.log(response.data);
+               
                 
               } catch (error) {
                 console.error("Erreur de DELETE de la date :", error);
@@ -916,7 +911,7 @@ export const useEtapeStore = defineStore("etapeStore", {
 
               this.loading = true;
               try {
-              const response = await axios.post(
+              await axios.post(
                 Config.SERVER_URL + "api/DeleteDateREAL" ,null, 
                     {
                         params : {
@@ -926,7 +921,6 @@ export const useEtapeStore = defineStore("etapeStore", {
                         headers: {Authorization : sessionId },
                     }
                 );
-                console.log(response.data);
                 
               } catch (error) {
                 console.error("Erreur de DELETE de la date :", error);

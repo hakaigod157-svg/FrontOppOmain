@@ -1,6 +1,6 @@
 import Maintenance from "@/views/mecano/maintenance.vue";
 import listDemande from "@/views/mecano/listDemande.vue";
-import listeMaintenance from "@/views/mecano/listeMaintenance.vue";
+import listeMaintenance from "@/views/mecano/Maintenance/listeMaintenance.vue";
 
 import useCheckSessionID from "@/composables/useCheckSessionID";
 import EditDemande from "@/views/mecano/editDemande.vue";

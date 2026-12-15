@@ -100,7 +100,7 @@ defineProps({
   justify-content: center;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: 4px;
   background-color: var(--badge-color);
   color: #ffffff;
   font-size: 12px;

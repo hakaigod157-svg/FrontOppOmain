@@ -12,6 +12,14 @@ const emit = defineEmits(["select"]);
 
 const isWeek = computed(() => props.variant === "week");
 const label = computed(() => props.maintenance.stepLabel || props.maintenance.code);
+const labelWords = computed(() =>
+  String(label.value ?? "").trim().split(/\s+/).filter(Boolean)
+);
+const isMultiWord = computed(() => labelWords.value.length > 1);
+const formattedLabel = computed(() =>
+  isMultiWord.value ? labelWords.value.join("\n") : label.value
+);
+const vehicleLabel = computed(() => props.maintenance.vehicle || props.maintenance.code);
 
 const title = computed(() => {
   const { stepLabel, detailsLabel, period } = props.maintenance;
@@ -34,12 +42,13 @@ const unselectedTitle = computed(() =>
     :title="title"
     @click.stop="emit('select')"
   >
-    <span
-      v-if="maintenance.stepOrder"
-      class="step-order-watermark"
-      aria-hidden="true"
-    >
-      {{ maintenance.stepOrder }}
+    <span class="chip-watermark-clip" aria-hidden="true">
+      <span
+        v-if="maintenance.stepOrder"
+        class="step-order-watermark"
+      >
+        {{ maintenance.stepOrder }}
+      </span>
     </span>
     <v-icon class="classification-badge">
       {{ maintenance.icon }}
@@ -50,33 +59,34 @@ const unselectedTitle = computed(() =>
       :title="unselectedTitle"
     ></span>
     <span class="chip-copy">
-      <strong>{{ label }}</strong>
-      <small>{{ maintenance.detailsLabel }}</small>
+      <strong :class="{ 'is-stacked': isMultiWord }">{{ formattedLabel }}</strong>
+      <small>{{ vehicleLabel }}</small>
     </span>
   </button>
 </template>
 
 <style scoped lang="scss">
 .maintenance-chip {
+  --chip-bg: #e8f0fb;
   position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  margin: 4px 0;
-  padding: 9px 10px;
+  margin: 12px 0 4px;
+  padding: 14px 10px 9px;
   border: 0;
   border-radius: 9px;
   color: #17324d;
-  background-color: #e8f0fb;
+  background-color: var(--chip-bg);
   font-family: inherit;
   text-align: left;
   font-size: 0.97rem;
   line-height: 1.35;
   cursor: pointer;
-  overflow: hidden;
+  overflow: visible;
   box-shadow: 0 2px 5px rgba(15, 23, 42, 0.14);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 
   &:hover {
     transform: translateY(-1px);
@@ -89,13 +99,22 @@ const unselectedTitle = computed(() =>
   }
 
   &.is-validated {
+    --chip-bg: #f0f8f0;
     color: #245b35;
-    background-color: #f0f8f0;
 
     &:hover {
-      background-color: #e2f2e2;
+      --chip-bg: #e2f2e2;
     }
   }
+}
+
+.chip-watermark-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
 }
 
 .step-order-watermark {
@@ -118,38 +137,44 @@ const unselectedTitle = computed(() =>
   text-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
 }
 
-/* ---------- Pastille de classification ---------- */
+/* ---------- Carré morphé dans le cadre du type de maintenance ---------- */
 .classification-badge {
+  position: absolute;
+  z-index: 2;
   display: inline-flex;
-  flex: 0 0 22px;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
+  top: -10px;
+  left: 10px;
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid var(--chip-bg);
+  border-radius: 6px;
   background-color: var(--badge-color);
   color: #fff;
+  font-size: 14px;
+  box-shadow: 0 -1px 3px rgba(15, 23, 42, 0.1);
+  transition: border-color 0.15s ease;
 }
 
 /* ---------- Pastille "nouvelle demande" ---------- */
 .new-request-indicator {
   position: absolute;
+  z-index: 2;
   top: 3px;
   right: 3px;
   width: 10px;
   height: 10px;
-  border: 2px solid #e8f0fb;
+  border: 2px solid var(--chip-bg);
   border-radius: 50%;
   background-color: #f59e0b;
   box-shadow: 0 0 0 1px rgba(120, 53, 15, 0.18);
 }
 
-.maintenance-chip.is-validated .new-request-indicator {
-  border-color: #f0f8f0;
-}
-
 /* ---------- Texte ---------- */
 .chip-copy {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -170,7 +195,7 @@ const unselectedTitle = computed(() =>
 .maintenance-chip.is-month {
   position: relative;
   display: grid;
-  grid-template-rows: calc(17px * var(--bubble-scale, 1)) minmax(0, 1fr);
+  grid-template-rows: calc(10px * var(--bubble-scale, 1)) minmax(0, 1fr);
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -180,13 +205,12 @@ const unselectedTitle = computed(() =>
   border-radius: calc(12px * var(--bubble-scale, 1));
 
   .classification-badge {
-    position: relative;
-    z-index: 1;
-    justify-self: start;
-    align-self: start;
-    flex-basis: calc(17px * var(--bubble-scale, 1));
-    width: calc(17px * var(--bubble-scale, 1));
-    height: calc(17px * var(--bubble-scale, 1));
+    top: calc(-7px * var(--bubble-scale, 1));
+    left: calc(8px * var(--bubble-scale, 1));
+    width: calc(19px * var(--bubble-scale, 1));
+    height: calc(19px * var(--bubble-scale, 1));
+    border-width: max(1.5px, calc(2px * var(--bubble-scale, 1)));
+    border-radius: calc(5px * var(--bubble-scale, 1));
     font-size: calc(11px * var(--bubble-scale, 1));
   }
 
@@ -198,21 +222,30 @@ const unselectedTitle = computed(() =>
   }
 
   .chip-copy {
+    grid-row: 2;
     position: relative;
     z-index: 1;
     width: 100%;
-    align-items: center;
+    padding-inline: calc(4px * var(--bubble-scale, 1));
+    align-items: flex-start;
     justify-content: center;
-    overflow: hidden;
+    text-align: left;
   }
 
   strong {
     max-width: 100%;
     overflow: hidden;
-    font-size: max(0.65rem, calc(0.92rem * var(--bubble-scale, 1)));
+    font-size: max(0.6rem, calc(0.84rem * var(--bubble-scale, 1)));
     font-weight: 700;
+    line-height: 1.1;
     text-overflow: ellipsis;
     white-space: nowrap;
+
+    &.is-stacked {
+      overflow: visible;
+      text-overflow: clip;
+      white-space: pre-line;
+    }
   }
 
   .step-order-watermark {
@@ -233,16 +266,17 @@ const unselectedTitle = computed(() =>
 .maintenance-chip.is-week {
   position: relative;
   width: 100%;
-  min-height: 54px;
-  margin: 3px 0;
-  padding: 8px 8px 8px 36px;
+  min-height: 58px;
+  margin: 12px 0 4px;
+  padding: 15px 10px 9px;
   font-size: 0.9rem;
 
   .classification-badge {
-    position: absolute;
-    top: 7px;
-    left: 7px;
-    z-index: 1;
+    top: -10px;
+    left: 10px;
+    width: 24px;
+    height: 24px;
+    font-size: 14px;
   }
 
   .new-request-indicator {
@@ -253,11 +287,14 @@ const unselectedTitle = computed(() =>
   strong {
     position: relative;
     z-index: 1;
-    overflow: hidden;
     font-size: 0.97rem;
     font-weight: 700;
-    text-overflow: ellipsis;
+    line-height: 1.15;
     white-space: nowrap;
+
+    &.is-stacked {
+      white-space: pre-line;
+    }
   }
 
   small {

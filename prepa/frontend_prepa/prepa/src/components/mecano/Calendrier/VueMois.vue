@@ -217,8 +217,8 @@ const getBubbleLayoutStyle = (maintenanceCount) => {
   grid-template-rows: repeat(var(--bubble-rows, 1), minmax(0, 1fr));
   align-content: start;
   align-items: stretch;
-  gap: 3px;
-  padding-top: 4px;
+  gap: 8px 3px;
+  padding-top: 8px;
   overflow: hidden;
 }
 

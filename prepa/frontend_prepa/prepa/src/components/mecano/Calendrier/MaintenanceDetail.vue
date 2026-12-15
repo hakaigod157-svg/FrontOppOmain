@@ -31,7 +31,7 @@ const viewMaintenance = () => emit("view-maintenance", props.maintenance);
 </script>
 
 <template>
-  <!-- Maintenance terminée dans le dialogue : repliée par défaut -->
+  
   <v-expansion-panels
     v-if="isDialog && maintenance.isComplete"
     variant="accordion"

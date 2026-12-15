@@ -1,9 +1,10 @@
 <script setup>
 import NouvelleEntiteButton from "@/components/mecano/UI/NouvelleEntiteButton.vue";
 import BoutonOutline from "@/components/mecano/UI/BoutonOutline.vue";
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { maintStore } from "@/store/Maintenance/maintenance_store";
+import { useVoitureStore } from "@/store/Maintenance/voiture_store";
 import TableVirtuelle from "@/components/mecano/TableVirtuelle.vue";
 import SelecteurAffichage from "@/components/mecano/FicheVoiture/SelecteurAffichage.vue";
 import AjoutVoiture from "@/components/mecano/FicheVoiture/AjoutVoiture.vue";
@@ -15,12 +16,13 @@ import imageBt50 from "@/assets/bt50.jpeg";
 import imageGeely from "@/assets/geely.jpeg";
 
 const searchQuery = ref("");
-const viewMode = ref("table"); 
+const viewMode = ref("table");
 const filtreMarque = ref(null);
 const filtreAnnee = ref(null);
 const filtreStatut = ref(null);
 const dateHeure = ref(new Date().toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }));
 const maintenanceStore = maintStore();
+const voitureStore = useVoitureStore();
 const router = useRouter();
 
 const selectedVehicule = ref(null);
@@ -33,58 +35,45 @@ const maintenanceExpandedId = ref(null);
 
 const selectionRequestId = ref(0);
 
-const vehicules = ref([
-  {
-    id: 1,
-    voiture_IMMAT: "2092 TBM",
-    voiture_MARQUE: "CHEVROLET",
-    voiture_ANNEE: 2008,
-    voiture_MODELE: "DAMAS",
-    voiture_KM: 345879,
-    image: imageDamas,
-    statut: "Actif",
-  },
-  {
-    id: 2,
-    voiture_IMMAT: "4946 TBF",
-    voiture_MARQUE: "MAZDA",
-    voiture_ANNEE: 2009,
-    voiture_MODELE: "BT-50",
-    voiture_KM: 348000,
-    image: imageBt50,
-    statut: "Actif",
-  },
-  {
-    id: 5,
-    voiture_IMMAT: "4947 TBF",
-    voiture_MARQUE: "MAZDA",
-    voiture_ANNEE: 2009,
-    voiture_MODELE: "BT-50",
-    voiture_KM: 348000,
-    image: imageBt50,
-    statut: "Actif",
-  },
-  {
-    id: 6,
-    voiture_IMMAT: "7421 TBR",
-    voiture_MARQUE: "MAZDA",
-    voiture_ANNEE: 2015,
-    voiture_MODELE: "B2900",
-    voiture_KM: 348000,
-    image: imageBt50,
-    statut: "Actif",
-  },
-  {
-    id: 3,
-    voiture_IMMAT: "2615 WWT",
-    voiture_MARQUE: "GEELY",
-    voiture_ANNEE: 2017,
-    voiture_MODELE: "GX3",
-    voiture_KM: 98500,
-    image: imageGeely,
-    statut: "Inactif",
-  },
-]);
+const getDefaultImage = (marque, modele) => {
+  const label = `${marque ?? ""} ${modele ?? ""}`.toUpperCase();
+  if (label.includes("DAMAS")) return imageDamas;
+  if (label.includes("GEELY")) return imageGeely;
+  if (label.includes("BT-50") || label.includes("BT50") || label.includes("MAZDA")) return imageBt50;
+  return "";
+};
+
+const normalizeVehicule = (item, index) => {
+  const immat = String(item?.voiture_IMMAT ?? item?.IMMATRICULATION ?? item?.immatriculation ?? "").trim();
+  const marque = String(item?.voiture_MARQUE ?? item?.marque ?? "").trim();
+  const modele = String(item?.voiture_MODELE ?? item?.modele ?? "").trim();
+  const anneeRaw = item?.voiture_ANNEE ?? item?.annee ?? null;
+  const kmRaw = item?.voiture_KM ?? item?.km ??  null;
+  const beneficiaire = String(item?.beneficiaire ?? "").trim();
+  const statut = item?.statut ?? "Actif";
+  const image = item?.image ??  getDefaultImage(marque, modele);
+
+  return {
+    ...item,
+    id: item?.id ?? (immat || index + 1),
+    voiture_IMMAT: immat,
+    voiture_MARQUE: marque,
+    voiture_ANNEE: anneeRaw !== null && anneeRaw !== "" ? Number(anneeRaw) : null,
+    voiture_MODELE: modele,
+    voiture_KM: kmRaw !== null && kmRaw !== "" ? Number(kmRaw) : null,
+    beneficiaire,
+    statut,
+    image,
+  };
+};
+
+const vehicules = computed(() =>
+  (Array.isArray(voitureStore.voiture) ? voitureStore.voiture : []).map(normalizeVehicule)
+);
+
+onMounted(async () => {
+  await voitureStore.ficheVoitureRHTRA();
+});
 
 const vehiculesFiltres = computed(() => {
   const normaliser = (value) => String(value ?? "").trim().toLocaleLowerCase("fr");
@@ -97,6 +86,7 @@ const vehiculesFiltres = computed(() => {
       vehicule.voiture_ANNEE,
       vehicule.voiture_MODELE,
       vehicule.voiture_KM,
+      vehicule.beneficiaire,
       vehicule.statut,
     ].some((value) => normaliser(value).includes(query));
 
@@ -106,6 +96,7 @@ const vehiculesFiltres = computed(() => {
       (!filtreStatut.value || normaliser(vehicule.statut) === normaliser(filtreStatut.value));
   });
 });
+
 const marquesDisponibles = computed(() => [...new Set(vehicules.value.map((v) => v.voiture_MARQUE).filter(Boolean))]);
 const anneesDisponibles = computed(() => [...new Set(vehicules.value.map((v) => v.voiture_ANNEE).filter(Boolean))].sort((a, b) => b - a));
 
@@ -113,11 +104,11 @@ const historiqueVehicule = (vehicule) => {
   if (!vehicule?.voiture_IMMAT) return [];
 
   return maintenanceStore.voitMtnce.map((item, index) => ({
-    id:  item.maint_CODE  ?? index,
-    type:  item.maint_TYPE ?? "Maintenance",
-    date: item.maint_DATE ??  "Date non renseignée",
+    id: item.maint_CODE ?? index,
+    type: item.maint_TYPE ?? "Maintenance",
+    date: item.maint_DATE ?? "Date non renseignée",
     description: item.maint_DESCRIPTION ?? "",
-    km: item.maint_KM ,
+    km: item.maint_KM,
     donnees: item,
   }));
 };
@@ -129,8 +120,9 @@ const headersVehicules = [
   { title: "Marque", key: "voiture_MARQUE" },
   { title: "Année", key: "voiture_ANNEE" },
   { title: "Modèle", key: "voiture_MODELE" },
+  { title: "Bénéficiaire", key: "beneficiaire" },
   { title: "KM", key: "voiture_KM" },
-  { title: "État",key: "statut",align: "center",},
+  { title: "État", key: "statut", align: "center" },
   { title: "Action", key: "actions", align: "center", sortable: false },
 ];
 
@@ -148,7 +140,7 @@ const getStatusCellStyle = (item) => {
 };
 
 const formatKm = (value) => {
-  if (value === null || value === undefined) return "";
+  if (value === null || value === undefined || value === "") return "";
 
   return Number(value).toLocaleString("fr-FR") + " km";
 };
@@ -181,18 +173,20 @@ const handleCardClick = (vehicule) => {
 
 const ajouterVehicule = (vehicule) => {
   if (vehicules.value.some((item) => item.voiture_IMMAT.toLowerCase() === vehicule.voiture_IMMAT.toLowerCase())) return;
-  const nouveau = { ...vehicule, id: Date.now() };
-  vehicules.value.unshift(nouveau);
+  const nouveau = normalizeVehicule({ ...vehicule, id: Date.now() }, 0);
+  voitureStore.voiture.unshift(nouveau);
   selectedVehicule.value = nouveau;
   panelVisible.value = true;
   ajoutOuvert.value = false;
 };
 
 const modifierVehicule = (modifications) => {
-  const index = vehicules.value.findIndex((item) => item.id === selectedVehicule.value?.id);
+  const targetId = selectedVehicule.value?.id;
+  const index = vehicules.value.findIndex((item) => item.id === targetId);
   if (index < 0) return;
-  vehicules.value[index] = { ...vehicules.value[index], ...modifications };
-  selectedVehicule.value = vehicules.value[index];
+  const updated = normalizeVehicule({ ...vehicules.value[index], ...modifications }, index);
+  voitureStore.voiture[index] = updated;
+  selectedVehicule.value = updated;
   editionOuverte.value = false;
 };
 
@@ -226,7 +220,11 @@ const voirDetailMaintenance = (maintenance) => {
       @voir-detail-maintenance="voirDetailMaintenance"
     />
 
-    <div v-else class="vehicule-layout">
+    <div
+      v-else
+      class="vehicule-layout"
+      :class="{ 'vehicule-layout--cards': viewMode !== 'table' }"
+    >
 
       <!-- PANNEAU GAUCHE -->
       <section class="vehicule-details">
@@ -266,9 +264,13 @@ const voirDetailMaintenance = (maintenance) => {
               <!-- IMAGE DU VEHICULE -->
               <div class="vehicule-image">
                 <img
+                  v-if="selectedVehicule.image"
                   :src="selectedVehicule.image"
                   :alt="`${selectedVehicule.voiture_MARQUE} ${selectedVehicule.voiture_MODELE}`"
                 />
+                <div v-else class="vehicule-image__placeholder">
+                  <v-icon icon="mdi-car-outline" size="48" />
+                </div>
               </div>
 
               <!-- IDENTITE DU VEHICULE -->
@@ -300,13 +302,13 @@ const voirDetailMaintenance = (maintenance) => {
 
                 <div>
                   <span>Année</span>
-                  <strong>{{ selectedVehicule.voiture_ANNEE }}</strong>
+                  <strong>{{ selectedVehicule.voiture_ANNEE || "Non renseignée" }}</strong>
                 </div>
 
                 <div>
                   <span>Kilométrage</span>
                   <strong>
-                    {{ formatKm(selectedVehicule.voiture_KM) }}
+                    {{ formatKm(selectedVehicule.voiture_KM) || "Non renseigné" }}
                   </strong>
                 </div>
 
@@ -425,7 +427,7 @@ const voirDetailMaintenance = (maintenance) => {
           v-if="viewMode === 'table'"
           :headers="headersVehicules"
           :items="vehiculesFiltres"
-          :loading="false"
+          :loading="voitureStore.loading"
           :height="550"
           selected-item-key="id"
           :selected-item-id="selectedVehicule?.id"
@@ -449,9 +451,13 @@ const voirDetailMaintenance = (maintenance) => {
           >
             <div class="vehicule-card__image">
               <img
+                v-if="vehicule.image"
                 :src="vehicule.image"
                 :alt="`${vehicule.voiture_MARQUE} ${vehicule.voiture_MODELE}`"
               />
+              <div v-else class="vehicule-image__placeholder">
+                <v-icon icon="mdi-car-outline" size="40" />
+              </div>
             </div>
             <div class="vehicule-card__body">
               <div class="vehicule-card__header">
@@ -466,6 +472,7 @@ const voirDetailMaintenance = (maintenance) => {
                 </span>
               </div>
               <p class="vehicule-card__immat">{{ vehicule.voiture_IMMAT }}</p>
+              <p class="vehicule-card__immat">{{ vehicule.beneficiaire || "Non renseigné" }}</p>
               <div class="vehicule-card__meta">
                 <span>{{ vehicule.voiture_ANNEE }}</span>
                 <span>{{ formatKm(vehicule.voiture_KM) }}</span>
@@ -528,6 +535,18 @@ const voirDetailMaintenance = (maintenance) => {
   grid-template-columns: 340px minmax(0, 1fr);
   gap: 16px;
   align-items: stretch;
+}
+
+.vehicule-layout--cards {
+  align-items: start;
+}
+
+.vehicule-layout--cards .vehicule-details {
+  position: sticky;
+  top: 64px;
+  min-height: min(691px, calc(100vh - 80px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
 }
 
 .vehicule-details,
@@ -600,6 +619,16 @@ const voirDetailMaintenance = (maintenance) => {
   object-fit: cover;
   object-position: center;
   display: block;
+}
+
+.vehicule-image__placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8a998a;
+  background-color: #eef3ee;
 }
 
 /* IDENTITE */
@@ -842,6 +871,12 @@ const voirDetailMaintenance = (maintenance) => {
 @media (max-width: 700px) {
   .vehicule-layout { grid-template-columns: 1fr; }
   .vehicule-details { min-height: 260px; }
+  .vehicule-layout--cards .vehicule-details {
+    position: static;
+    min-height: 260px;
+    max-height: none;
+    overflow-y: visible;
+  }
   .vehicule-heading-row { align-items: flex-start; }
   .vehicule-heading-row h2 { font-size: 16px; }
   .vehicule-toolbar { gap: 8px; }

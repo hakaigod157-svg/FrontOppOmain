@@ -116,6 +116,7 @@ const formAjoutReal = ref(formAjoutVide());
 
 // Pièces jointes
 const selectedEtapeFiles = ref({});
+const pjRequiredByEtape = ref({});
 const erreurFichierEtape = ref("");
 const MAX_ETAPE_FILE_SIZE = 10000000;
 const ALLOWED_ETAPE_FILE_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "webp"];
@@ -288,10 +289,10 @@ const isMaintenanceActive = computed(
     !!itemData.value.maint_CODE ||
     !!linkedMaintenance.value?.maint_CODE
 );
-const statusChipColor = computed(() => (isMaintenanceActive.value ? "#f57c00" : "#1976d2"));
-const statusChipText = computed(() =>
-  isMaintenanceActive.value ? "MAINTENANCE ACTIVE" : "ATTENTE VALIDATION"
-);
+// const statusChipColor = computed(() => (isMaintenanceActive.value ? "#f57c00" : "#1976d2"));
+// const statusChipText = computed(() =>
+//   isMaintenanceActive.value ? "MAINTENANCE ACTIVE" : "ATTENTE VALIDATION"
+// );
 
 // ─── Avancement des étapes ───
 const nbRealisees = (liste) => liste.filter((e) => e.etape_DATE).length;
@@ -305,14 +306,20 @@ const toutesEtapesRealValidees = computed(() => toutValide(etapesReal.value));
 const getRowProps = ({ item }) =>
   item?.etape_DATE || item?.raw?.etape_DATE ? { class: "row-realisee" } : {};
 
+
+  
 // L'étape PREPA dont le libellé correspond à la classification = étape technique
 const etapeTechnique = computed(() => {
   const classification = display.value.classification.trim().toLocaleUpperCase();
   return (
     etapesPrepa.value.find(
-      (e) => String(e.etape_LIBELLE || "").trim().toLocaleUpperCase() === classification ) || null // renvoie l'étape complète, y compris .code
+      // (e) => String(e.etape_LIBELLE || "").trim().toLocaleUpperCase() === classification ) || null // renvoie l'étape complète, y compris .code
+      (e) => String(e.etape_LIBELLE || "").trim().toLocaleUpperCase().includes("MAINTENANCE_")) || null // renvoie l'étape complète, y compris .code
   );
 });
+
+
+
 const interventionCloturee = computed(() => !!etapeTechnique.value?.valide);
 
 const demandeEtat = computed(() =>
@@ -465,11 +472,11 @@ const listEtapeReal = async () => {
         etape_UPLOAD: r.maint_UPLOAD_REAL,
         etape_PJ: Number(r.maint_REAL_HAS_PJ) === 1,
         action: r.maint_ACTION_REAL,
-        exect: r.maint_EXECUTION ?? null,
+        exect: String(r.maint_EXECUTION ?? "").trim() || "INTERNE",
         fournisseur: r.maint_FNR_REAL,
         marque: r.maint_MRAQUE_MARQUE ?? null,
         reference: r.maint_REFERENCE_PIECE,
-        prix: r.maint_PRIX_REAL ?? 100,
+        prix: r.maint_PRIX_REAL ?? null,
         enCours: !demandeCloturee.value && techniqueActive && !dateReal,
         valide: !!dateReal,
         nature: "REAL",
@@ -492,8 +499,8 @@ const chargerDonneesEtEtapes = async (choisirOnglet = true) => {
   try {
     await synchroniserDonnees();
     const classification = String(displayClassification.value ?? "").trim();
+    await listEtape();
     await Promise.all([
-      listEtape(),
       listEtapeReal(),
       classification
         ? essayer(
@@ -502,6 +509,7 @@ const chargerDonneesEtEtapes = async (choisirOnglet = true) => {
           )
         : Promise.resolve((storeMaint.realisation = [])),
     ]);
+    await verifierPjEtapesEnCours();
     if (choisirOnglet) choisirOngletInitial();
   } finally {
     loadingEtapes.value = false;
@@ -551,8 +559,69 @@ watch(
 // ═══════════════════════════════════════════════════════════════
 
 const etapeFileKey = (item) => `${item.nature}:${item.etape_LIBELLE}`;
+
+const extraireValeurPJ = (res) => {
+  let data = res;
+  if (data && typeof data === "object" && data.target !== undefined) data = data.target;
+  if (Array.isArray(data)) data = data[0] ?? null;
+  if (data === null || data === undefined) return 0;
+  if (typeof data === "object") {
+    const cle = Object.keys(data).find((k) =>
+      ["pj", "maint_etape_upload", "maint_upload_real", "etape_upload", "upload", "required", "valeur", "value"].includes(
+        k.toLowerCase()
+      )
+    );
+    const val = cle ? data[cle] : Object.values(data)[0];
+    return Number(val) === 1 || val === true ? 1 : 0;
+  }
+  return Number(data) === 1 || data === true ? 1 : 0;
+};
+
+const isEtapeTechnique = (item) =>
+  item?.nature === "PREPA" &&
+  !!etapeTechnique.value?.code &&
+  item?.code === etapeTechnique.value.code;
+
+const verifierPjEtapesEnCours = async () => {
+  const enCours = [...etapesPrepa.value, ...etapesReal.value].filter(
+    (item) =>
+      item.enCours &&
+      !item.etape_DATE &&
+      !isEtapeTechnique(item) &&
+      (item.etape_LIBELLE || item.code)
+  );
+  if (!enCours.length) {
+    pjRequiredByEtape.value = {};
+    return;
+  }
+
+  const codesUniques = [...new Set(enCours.map((item) => item.etape_LIBELLE || item.code))];
+  const resultats = {};
+  await Promise.all(
+    codesUniques.map(async (codeEtape) => {
+      const res = await storeMaint.PJChecker(codeEtape);
+      resultats[codeEtape] = extraireValeurPJ(res) === 1;
+    })
+  );
+
+  const nextMap = {};
+  for (const item of enCours) {
+    const codeEtape = item.etape_LIBELLE || item.code;
+    nextMap[etapeFileKey(item)] = !!resultats[codeEtape];
+  }
+  pjRequiredByEtape.value = nextMap;
+};
+
 const uploadAutorise = (item) =>
-  !demandeCloturee.value && Number(item?.etape_UPLOAD) === 1 && !!item?.enCours;
+  !demandeCloturee.value && !item?.etape_DATE && !isEtapeTechnique(item);
+const isPjRequired = (item) =>
+  !!item?.enCours &&
+  !item?.etape_DATE &&
+  !item?.etape_PJ &&
+  !isEtapeTechnique(item) &&
+  (pjRequiredByEtape.value[etapeFileKey(item)] === true || isExterne(item));
+const manquePj = (item) =>
+  isPjRequired(item) && !selectedEtapeFiles.value[etapeFileKey(item)];
 
 const ajouterFichier = (item, file) => {
   selectedEtapeFiles.value = { ...selectedEtapeFiles.value, [etapeFileKey(item)]: file };
@@ -625,6 +694,11 @@ const dateSelectionHorsDeadline = computed(() => {
 
 const ouvrirDatePickerValidation = async (item, type) => {
   if (demandeCloturee.value) return;
+  if (manquePj(item)) {
+    erreurFichierEtape.value = "Une pièce jointe est obligatoire pour valider cette étape.";
+    return;
+  }
+  erreurFichierEtape.value = "";
   etapeAValider.value = item;
   typeEtapeAValider.value = type;
 
@@ -648,6 +722,10 @@ const ouvrirDatePickerValidation = async (item, type) => {
 
 const cloturerInterventionAvecDateMax = async (item) => {
   if (!item) return;
+  if (manquePj(item)) {
+    erreurFichierEtape.value = "Une pièce jointe est obligatoire pour clôturer cette étape.";
+    return;
+  }
 
   loadingDateMax.value = true;
   erreurFichierEtape.value = "";
@@ -692,6 +770,10 @@ const validerAvecFichier = async (loading, item, appelStore) => {
 const validerEtapePrepaAction = async (item, datePrepa) => {
   const code = getMaintCode();
   if (!code || !datePrepa) return;
+  if (manquePj(item)) {
+    erreurFichierEtape.value = "Une pièce jointe est obligatoire pour valider cette étape.";
+    return;
+  }
   const etapeValidee = await validerAvecFichier(loadingActionPrepa, item, (file) =>
     storeEtape.validerEtapePrepa(code, item.etape_LIBELLE, datePrepa, file)
   );
@@ -705,6 +787,10 @@ const validerEtapePrepaAction = async (item, datePrepa) => {
 
 const validerEtapeRealDirect = async (item, dateReal) => {
   if (!dateReal || !item.action || incomplet(item)) return;
+  if (manquePj(item)) {
+    erreurFichierEtape.value = "Une pièce jointe est obligatoire pour valider cette étape.";
+    return;
+  }
   const code = getMaintCode();
   const verif = isVerification(item);
   const prixSaisi = item.prix === null || item.prix === undefined || item.prix === "" ? null : Number(item.prix);
@@ -715,7 +801,7 @@ const validerEtapeRealDirect = async (item, dateReal) => {
       {
         intervReal: item.etape_LIBELLE,
         action: item.action,
-        exect: item.exect || null,
+        exect: item.exect || "INTERNE",
         // En VERIFICATION : pas de fournisseur, marque, référence ni prix
         fournisseur: verif ? null : item.fournisseur || null,
         marque: verif ? null : item.marque || null,
@@ -748,13 +834,16 @@ const confirmerValidationEtape = async () => {
 const actionDe = (item) => String(item.action || "").toUpperCase();
 const isVerification = (item) => actionDe(item) === "VERIFICATION";
 const isRetour = (item) => actionDe(item) === "RETOUR";
-const RemplacementVe = (item) => actionDe(item) === "REMPLACEMENT";
-const RenouvVe = (item) => actionDe(item) === "RENOUVELLEMENT";
+const isExterne = (item) => String(item?.exect || "").trim().toUpperCase() === "EXTERNE";
 
-// Fournisseur, marque et prix obligatoires pour un remplacement ou un renouvellement
-const requis = (item) => actionDe(item).startsWith("REMPLAC") || RenouvVe(item);
+// Fournisseur, marque, référence et prix obligatoires uniquement lorsque EXTERNE est coché
+const requis = (item) => isExterne(item);
 const incomplet = (item) =>
-  requis(item) && (!item.fournisseur || !item.marque || !(Number(item.prix) > 0));
+  requis(item) && (!item.fournisseur || !item.marque || !item.reference || !(Number(item.prix) > 0));
+
+const toggleExect = (item, checked) => {
+  item.exect = checked ? "EXTERNE" : "INTERNE";
+};
 
 const onActionChange = (item) => {
   if (isVerification(item) || isRetour(item)) {
@@ -763,8 +852,6 @@ const onActionChange = (item) => {
     item.marque = null;
     item.reference = null;
     item.prix = null;
-  } else if (RenouvVe(item)) {
-    item.exect = "EXTERNE";
   }
 };
 
@@ -996,16 +1083,16 @@ const openRealPJPreview = (item) =>
           <span class="title-text">
             <strong>Détail de la maintenance - </strong>
             <span class="maint-code">{{ displayCode }}</span>
-            <span v-if="displayDate" class="maint-date"> - {{ formatDate(displayDate) }}</span>
+            <!-- <span v-if="displayDate" class="maint-date"> - {{ formatDate(displayDate) }}</span> -->
           </span>
-          <v-chip
+          <!-- <v-chip
           size="small"
           class="ml-3 font-weight-bold"
           :color="statusChipColor"
           variant="flat"
           >
           {{ statusChipText }}
-        </v-chip>
+        </v-chip> -->
       </div>
       
    
@@ -1162,12 +1249,12 @@ const openRealPJPreview = (item) =>
       <v-toolbar :elevation="1" density="compact" color="#d7ead5" class="tabs-toolbar">
         <v-tabs
           v-model="tab"
-          color="deep-purple-accent-4"
+          color="#0b3b17"
           background-color="#d7ead5"
           class="custom-tabs"
           grow
           :show-arrows="false"
-          slider-color="deep-purple-accent-4"
+          slider-color="#0b3b17"
         >
           <v-tab value="prepa" class="tab-item">
             ETAPE
@@ -1300,6 +1387,8 @@ const openRealPJPreview = (item) =>
 
                       class="tb-date-btn"
                       :loading="loadingActionPrepa"
+                      :disabled="manquePj(item)"
+                      :title="manquePj(item) ? 'Pièce jointe obligatoire pour valider cette étape' : undefined"
                       @click="ouvrirDatePickerValidation(item, 'prepa')"
                     >
                       Valider
@@ -1342,9 +1431,16 @@ const openRealPJPreview = (item) =>
 
                   <!-- Upload via dialog drag & drop -->
                   <template v-if="uploadAutorise(item)">
-                    <v-btn size="x-small" variant="tonal" color="primary" prepend-icon="mdi-paperclip"
-                      @click="openUploadDialog(item)">
-                      {{ selectedEtapeFiles[etapeFileKey(item)] ? "Changer" : "Joindre" }}
+                    <v-btn
+                      size="x-small"
+                      :color="!item?.enCours ? 'grey' : (manquePj(item) ? 'error' : 'primary')"
+                      :variant="!item?.enCours ? 'tonal' : (manquePj(item) ? 'outlined' : 'flat')"
+                      prepend-icon="mdi-paperclip"
+                      :disabled="!item?.enCours"
+                      :title="!item?.enCours ? 'Disponible lorsque l\'étape est en cours' : (isPjRequired(item) ? 'Pièce jointe obligatoire' : 'Joindre un fichier (optionnel)')"
+                      @click="openUploadDialog(item)"
+                    >
+                      {{ selectedEtapeFiles[etapeFileKey(item)] ? "Changer" : (isPjRequired(item) ? "Joindre *" : "Joindre") }}
                     </v-btn>
                     <span v-if="selectedEtapeFiles[etapeFileKey(item)]" class="text-caption text-truncate" style="max-width: 110px">
                       {{ selectedEtapeFiles[etapeFileKey(item)].name }}
@@ -1482,19 +1578,20 @@ const openRealPJPreview = (item) =>
 
               <template v-slot:[`item.exect`]="{ item }">
                 <template v-if="!item.etape_DATE && item.enCours">
-                  <v-autocomplete
-                    v-model="item.exect"
-                    :items="listeTypesExecution"
-                    placeholder="Exécution..."
+                  <v-checkbox
+                    :model-value="isExterne(item)"
+                    label="EXTERNE"
+                    color="#0b3b17"
                     density="compact"
-                    variant="underlined"
-                    clearable
                     hide-details
-                    class="table-inline-input"
+                    :disabled="isVerification(item) || isRetour(item)"
+                    :title="isExterne(item) ? 'Exécution : EXTERNE' : 'Exécution : INTERNE (par défaut)'"
+                    class="exect-checkbox"
+                    @update:modelValue="toggleExect(item, $event)"
                   />
                 </template>
                 <template v-else>
-                  <span class="text-caption">{{ item.exect || "-" }}</span>
+                  <span class="text-caption">{{ item.exect || "INTERNE" }}</span>
                 </template>
               </template>
 
@@ -1576,7 +1673,7 @@ const openRealPJPreview = (item) =>
                   density="compact"
                   variant="underlined"
                   hide-details
-                  :error="prixInvalide(item.prix)"
+                  :error="(requis(item) && !(Number(item.prix) > 0)) || prixInvalide(item.prix)"
                   class="table-inline-input text-right"
                   :disabled="isVerification(item) || isRetour(item)"
                   @keydown="bloquerCaracteres"
@@ -1637,9 +1734,16 @@ const openRealPJPreview = (item) =>
                     @click.stop="openRealPJPreview(item)" />
 
                   <template v-if="uploadAutorise(item)">
-                    <v-btn size="x-small" variant="tonal" color="primary" icon="mdi-paperclip"
+                    <v-btn
+                      size="x-small"
+                      :variant="manquePj(item) ? 'outlined' : 'tonal'"
+                      :color="manquePj(item) ? 'error' : 'primary'"
+                      icon="mdi-paperclip"
+                      :disabled="!item?.enCours"
+                      :title="isPjRequired(item) ? 'Pièce jointe obligatoire' : 'Joindre un fichier (optionnel)'"
                       :aria-label="selectedEtapeFiles[etapeFileKey(item)] ? 'Changer le fichier' : 'Joindre un fichier'"
-                      @click="openUploadDialog(item)" />
+                      @click="openUploadDialog(item)"
+                    />
                     <span v-if="selectedEtapeFiles[etapeFileKey(item)]" class="text-caption text-truncate" style="max-width: 90px">
                       {{ selectedEtapeFiles[etapeFileKey(item)].name }}
                     </span>
@@ -1656,13 +1760,14 @@ const openRealPJPreview = (item) =>
                   </template>
                   <template v-else-if="item.enCours">
                     <v-btn
-                      size="x-small"
-                      variant="tonal"
+                      size="x-medium"
                       color="success"
+                      variant="tonal"
                       class="tb-date-btn"
                       prepend-icon="mdi-check"
                       :loading="loadingActionReal"
-                      :disabled="incomplet(item) || !item.action"
+                      :disabled="incomplet(item) || !item.action || manquePj(item)"
+                      :title="manquePj(item) ? 'Pièce jointe obligatoire pour valider cette étape' : undefined"
                       @click="ouvrirDatePickerValidation(item, 'real')"
                     >
                       Valider
@@ -2149,9 +2254,27 @@ const openRealPJPreview = (item) =>
   flex: 1 1 0 !important;
   min-width: 0 !important;
   max-width: none !important;
-  font-size: 13px !important;
-  white-space: nowrap !important;
   padding: 0 12px !important;
+  color: #3a5a3d !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
+  transition: background-color 0.18s ease, color 0.18s ease !important;
+}
+
+.detail-maintenance-card .custom-tabs .tab-item:hover {
+  background-color: rgba(11, 59, 23, 0.07) !important;
+  color: #0b3b17 !important;
+}
+
+.detail-maintenance-card .custom-tabs .tab-item.v-tab--selected {
+  background-color: #b6d8b3 !important;
+  color: #0b3b17 !important;
+  font-weight: 700 !important;
+}
+
+.detail-maintenance-card .custom-tabs .tab-item .v-tab__slider {
+  height: 2.5px !important;
 }
 
 /* ===== Conteneur d'onglets à taille constante ===== */
@@ -2284,6 +2407,9 @@ const openRealPJPreview = (item) =>
   font-weight: 600;
   letter-spacing: 0.3px;
   text-transform: none;
+  min-width: 10px;
+  min-height : 25px;
+  padding: 0 18px;
 }
 
 .deadline-date {
@@ -2309,6 +2435,21 @@ const openRealPJPreview = (item) =>
 .detail-maintenance-card .table-inline-input :deep(.v-field) {
   padding-left: 0 !important;
   padding-right: 0 !important;
+}
+
+.detail-maintenance-card .exect-checkbox {
+  display: inline-flex;
+}
+
+.detail-maintenance-card .exect-checkbox .v-selection-control {
+  min-height: 26px !important;
+}
+
+.detail-maintenance-card .exect-checkbox .v-label {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  opacity: 1 !important;
+  padding-inline-start: 4px !important;
 }
 
 .pj-preview-card {

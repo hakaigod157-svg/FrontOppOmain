@@ -10,6 +10,7 @@ export const maintStore = defineStore("maintStore", {
         voitMtnce : [],
         categorie : [],
         realisation : [],
+        pjCheck : [],
         loading: false,
     }),
 
@@ -136,13 +137,13 @@ export const maintStore = defineStore("maintStore", {
                             .split(",")
                             .map((n) => Number(n.trim()))
                             .filter((n) => !Number.isNaN(n)),
+                            
                     }));
+                    console.log("CONVERTI", JSON.stringify(this.categorie));
                 } else {
                     console.error("Format inattendu pour api/catgris :", data);
                     this.categorie = [];
                 }
-
-                console.log("Catégories reçues :", this.categorie);
             } catch (error) {
                 console.error(
                     "Erreur lors du chargement des demandes :",
@@ -160,14 +161,10 @@ export const maintStore = defineStore("maintStore", {
         async ListeEtapeReal(classification){
             const sessionId = localStorage.getItem("sessionId");
             const { handleLogout } = useLogout();
-            const maintClassification = String(classification ?? "").trim();
+          
             this.loading = true;
             try {
-                if (!sessionId || !maintClassification) {
-                    this.realisation = [];
-                    return this.realisation;
-                }
-                console.log("Appel api/getRealisation avec MAINT_CLASSIFICATION :", maintClassification);
+                
                 const response = await axios.get(
                     Config.SERVER_URL + "api/getRealisation",
                     {
@@ -175,11 +172,11 @@ export const maintStore = defineStore("maintStore", {
                             Authorization: sessionId
                         },
                         params: {
-                            MAINT_CLASSIFICATION: maintClassification
+                            MAINT_CLASSIFICATION: classification
                         }
                     }
                 );
-                console.log("Réponse api/getRealisation :", response.data);
+              //  console.log("Réponse api/getRealisation :", response.data);
               
                 if (Array.isArray(response.data)) {
                     this.realisation = response.data.map((etape) =>
@@ -210,6 +207,40 @@ export const maintStore = defineStore("maintStore", {
             } finally {
                 this.loading = false;
             }   
-        }
+        }, 
+        
+        
+        async PJChecker(etape){
+            const sessionId = localStorage.getItem("sessionId");
+            const { handleLogout } = useLogout();
+            this.loading = true;
+            try {
+                const response = await axios.get(
+                    Config.SERVER_URL + "api/pjCheck",
+                    {
+                        headers: {
+                            Authorization: sessionId
+                        },
+                        params: {
+                            CODE: etape
+                        }
+                    }
+                );
+                this.pjCheck = response.data;
+                return response.data;
+            } catch (error) {
+                console.error(
+                    "Erreur lors de la requête APi fa tsy voavaly :",
+                    error
+                );
+                this.pjCheck = [];
+                if (error?.response?.status === 401 || error?.response?.status === 403) {
+                    await handleLogout();
+                }
+                return this.pjCheck;
+            } finally {
+                this.loading = false;
+            }
+        }   
     }
 });

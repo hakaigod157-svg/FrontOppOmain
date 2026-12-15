@@ -148,7 +148,7 @@ export default defineComponent({
 
 
 <template>
-  <v-card>
+  <v-card class="overflow-visible">
     <v-app>
       <!-- Barre d'en-tête — même style que RH / AMM -->
       <v-app-bar :elevation="1" density="compact" color="#d7ead5" app>
@@ -156,9 +156,11 @@ export default defineComponent({
           <v-tabs
             v-model="tabs"
             bg-color="#d7ead5"
-            color="deep-purple-accent-4"
+            color="#0b3b17"
+            slider-color="#0b3b17"
             align-tabs="left"
             density="compact"
+            class="navbar-tabs"
             >
             <v-tab :to="{ name: 'maintenance-cars-file' }">VOITURES</v-tab>
             <v-tab :to="{ name: 'maintenance-demande' }">DEMANDES</v-tab>
@@ -242,6 +244,22 @@ u {
   overflow: hidden;
   text-overflow: ellipsis;
   padding: 8px 12px;
+}
+
+.navbar-tabs .v-tab {
+  color: #3f5742 !important;
+  font-weight: 500 !important;
+  transition: background-color 0.18s ease, color 0.18s ease !important;
+}
+
+.navbar-tabs .v-tab:hover {
+  background-color: rgba(11, 59, 23, 0.04) !important;
+}
+
+.navbar-tabs .v-tab.v-tab--selected {
+  background-color: rgba(11, 59, 23, 0.06) !important;
+  color: #0b3b17 !important;
+  font-weight: 600 !important;
 }
 
 /* Transition du dashboard overlay */

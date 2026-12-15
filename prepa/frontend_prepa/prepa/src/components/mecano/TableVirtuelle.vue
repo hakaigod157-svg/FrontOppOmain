@@ -1,4 +1,3 @@
-```vue
 <script setup>
 import { reactive, computed } from "vue";
 import dayjs from "dayjs";
@@ -418,4 +417,4 @@ const filteredItems = computed(() => {
   background-color: #ffe5a1 !important;
 }
 </style>
-```
+

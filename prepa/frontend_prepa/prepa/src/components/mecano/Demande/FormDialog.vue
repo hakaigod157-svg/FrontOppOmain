@@ -296,8 +296,8 @@ const save = async () => {
             />
           </v-col>
 
-          <!-- DATE
-          <v-col cols="12" md="6">
+      <!--  DATE -->
+          <!-- <v-col cols="12" md="6">
             <v-text-field
               v-model="form.DEMANDE_DATE"
               label="Date"
@@ -410,6 +410,11 @@ const save = async () => {
               density="compact"
             />
           </v-col> -->
+
+
+
+
+
 
           <!-- DESCRIPTION -->
           <v-col cols="12">

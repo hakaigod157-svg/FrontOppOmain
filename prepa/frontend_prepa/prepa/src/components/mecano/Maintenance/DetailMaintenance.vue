@@ -656,11 +656,49 @@ const openUploadDialog = (item) => {
   dialogUpload.value = true;
 };
 
-const onFileSelectedFromDialog = ({ item, file }) => {
+const updateRealPJAutorise = (item) =>
+  !demandeCloturee.value && item?.nature === "REAL" && !!item?.etape_DATE && !!item?.etape_PJ;
+const updatePrepaPJAutorise = (item) =>
+  !demandeCloturee.value && item?.nature === "PREPA" && !!item?.etape_DATE && !!item?.etape_PJ;
+
+const onFileSelectedFromDialog = async ({ item, file }) => {
   if (!item || !file) return;
-  ajouterFichier(item, file);
   erreurFichierEtape.value = "";
   dialogUpload.value = false;
+
+  if (updatePrepaPJAutorise(item)) {
+    const code = getMaintCode();
+    if (!code) return;
+    loadingActionPrepa.value = true;
+    try {
+      await storeEtape.updatePieceJointe(code, item.etape_LIBELLE, file);
+      await chargerDonneesEtEtapes(false);
+    } catch (error) {
+      console.error("Erreur mise à jour PJ PREPA :", error);
+      erreurFichierEtape.value = "La mise à jour de la pièce jointe a échoué.";
+    } finally {
+      loadingActionPrepa.value = false;
+    }
+    return;
+  }
+
+  if (updateRealPJAutorise(item)) {
+    const code = getMaintCode();
+    if (!code) return;
+    loadingActionReal.value = true;
+    try {
+      await storeEtape.updatePJReal(file, code, item.etape_LIBELLE);
+      await chargerDonneesEtEtapes(false);
+    } catch (error) {
+      console.error("Erreur mise à jour PJ REAL :", error);
+      erreurFichierEtape.value = "La mise à jour de la pièce jointe a échoué.";
+    } finally {
+      loadingActionReal.value = false;
+    }
+    return;
+  }
+
+  ajouterFichier(item, file);
 };
 
 // ═══════════════════════════════════════════════════════════════
@@ -1384,7 +1422,7 @@ const openRealPJPreview = (item) =>
                     <v-btn
                       size="x-medium"
                       color="success"
-
+                      prepend-icon="mdi-check"
                       class="tb-date-btn"
                       :loading="loadingActionPrepa"
                       :disabled="manquePj(item)"
@@ -1421,7 +1459,7 @@ const openRealPJPreview = (item) =>
               </template>
 
               <template v-slot:[`item.etape_PJ`]="{ item }">
-                <div class="d-flex align-center justify-center ga-1">
+                <div class="d-flex align-center justify-center ga-2">
                   <!-- Bouton Aperçu si fichier déjà en BDD -->
                   <v-btn v-if="item.etape_PJ"
                     icon="mdi-eye" size="x-small" variant="text"
@@ -1447,7 +1485,20 @@ const openRealPJPreview = (item) =>
                     </span>
                   </template>
 
-                  <span v-if="!uploadAutorise(item) && !item.etape_PJ" class="text-grey text-caption">—</span>
+                  <v-btn
+                    v-else-if="updatePrepaPJAutorise(item)"
+                    icon="mdi-pencil"
+                    size="x-small"
+                    variant="text"
+                    color="primary"
+                    density="compact"
+                    :loading="loadingActionPrepa"
+                    :title="item.etape_PJ ? 'Remplacer la pièce jointe' : 'Ajouter une pièce jointe'"
+                    aria-label="Mettre à jour la pièce jointe de l'étape"
+                    @click="openUploadDialog(item)"
+                  />
+
+                  <span v-if="!uploadAutorise(item) && !updatePrepaPJAutorise(item) && !item.etape_PJ" class="text-grey text-caption">—</span>
                 </div>
               </template>
             </v-data-table>
@@ -1726,7 +1777,7 @@ const openRealPJPreview = (item) =>
               </template>
 
               <template v-slot:[`item.etape_PJ`]="{ item }">
-                <div class="d-flex align-center justify-center ga-1">
+                <div class="d-flex align-center justify-center ga-2">
                   <v-btn v-if="item.etape_PJ"
                     icon="mdi-eye" size="x-small" variant="text"
                     color="primary" density="compact" title="Aperçu"
@@ -1749,7 +1800,20 @@ const openRealPJPreview = (item) =>
                     </span>
                   </template>
 
-                  <span v-if="!uploadAutorise(item) && !item.etape_PJ" class="text-grey text-caption">—</span>
+                  <v-btn
+                    v-else-if="updateRealPJAutorise(item)"
+                    size="x-small"
+                    variant="text"
+                    color="primary"
+                    density="compact"
+                    icon="mdi-pencil"
+                    :loading="loadingActionReal"
+                    :title="item.etape_PJ ? 'Remplacer la pièce jointe' : 'Ajouter une pièce jointe'"
+                    aria-label="Mettre à jour la pièce jointe"
+                    @click="openUploadDialog(item)"
+                  />
+
+                  <span v-if="!uploadAutorise(item) && !updateRealPJAutorise(item) && !item.etape_PJ" class="text-grey text-caption">—</span>
                 </div>
               </template>
 
@@ -1762,7 +1826,6 @@ const openRealPJPreview = (item) =>
                     <v-btn
                       size="x-medium"
                       color="success"
-                      variant="tonal"
                       class="tb-date-btn"
                       prepend-icon="mdi-check"
                       :loading="loadingActionReal"

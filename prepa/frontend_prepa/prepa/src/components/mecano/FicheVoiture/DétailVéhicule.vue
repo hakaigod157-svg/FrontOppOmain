@@ -29,7 +29,7 @@ const formatKm = (value) => value === null || value === undefined || value === "
       <nav class="detail-tabs" aria-label="Sections de la fiche véhicule">
         <button :class="{ active: ongletDetail === 'historique' }" @click="ongletDetail = 'historique'">Historique</button>
         <button :class="{ active: ongletDetail === 'prevision' }" @click="ongletDetail = 'prevision'">Prévision</button>
-        <button :class="{ active: ongletDetail === 'immatriculation' }" @click="ongletDetail = 'immatriculation'">Immatriculation</button>
+        <button :class="{ active: ongletDetail === 'carburant' }" @click="ongletDetail = 'carburant'">Carburant</button>
       </nav>
     </header>
     <div class="detail-page-content">
@@ -65,7 +65,8 @@ const formatKm = (value) => value === null || value === undefined || value === "
             <div><dt>Bénéficiaire</dt><dd>{{ vehicule.beneficiaire || 'Non renseigné' }}</dd></div>
             <div><dt>Année</dt><dd>{{ vehicule.voiture_ANNEE || 'Non renseignée' }}</dd></div>
             <div><dt>Kilométrage</dt><dd>{{ formatKm(vehicule.voiture_KM) || 'Non renseigné' }}</dd></div>
-            <div><dt>Immatriculation</dt><dd>{{ vehicule.voiture_IMMAT || 'Non renseignée' }}</dd></div>
+            <!-- <div><dt>Immatriculation</dt><dd>{{ vehicule.voiture_IMMAT || 'Non renseignée' }}</dd></div> -->
+            <div><dt>Carburant</dt><dd>{{ vehicule.voiture_Carburant || 'Non renseignée' }}</dd></div>
           </dl>
         </div>
         <div class="detail-photo-block">

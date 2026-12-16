@@ -277,34 +277,7 @@ export const useEtapeStore = defineStore("etapeStore", {
 
 
 
-        async updatePieceJointe(maintCode,etapeLigne,file = null){
-            const sessionId = localStorage.getItem("sessionId");
-            const dataAlefa =  new Formdata();
-            dataAlefa.append("MAINT_CODE_LIGNE" || "MAINT_CODE_REAL" , maintCode);
-            dataAlefa.append("MAINT_ETAPE_LIGNE" || "MAINT_INTERV_REAL" , etapeLigne);
-            if (file) dataAlefa.append("file" , file , file.name);
-
-            this.loading = true;
-            try {
-                const update = await axios.put(
-                    Config.SERVER_URL + "api/updatePJ",
-                    dataAlefa,
-                    {
-                        headers: {Authorization : sessionId}
-                    }
-                );
-                return update.data;
-            } catch (error) {
-                 console.error("Erreur lors de la validation PREPA :", error);
-                if (error.response?.status === 401) {
-                    await handleLogout();
-                }
-                throw error;
-            }finally {
-                this.loading = false;
-            }
-        },
-
+        
 
 
 /**
@@ -932,6 +905,84 @@ export const useEtapeStore = defineStore("etapeStore", {
                 this.loading = false;
             }
             
+        },
+
+    async updatePieceJointe(maintCode,etapeLigne,file = null){
+            const sessionId = localStorage.getItem("sessionId");
+            const { handleLogout } = useLogout();
+            const dataAlefa = new FormData();
+            dataAlefa.append("MAINT_CODE_LIGNE", maintCode);
+            dataAlefa.append("MAINT_ETAPE_LIGNE", etapeLigne);
+            if (file) {
+                const octets = await file.arrayBuffer();
+                const fichierOctets = new Blob([octets], {
+                    type: "application/octet-stream",
+                });
+                dataAlefa.append("MAINT_ETAPE_PJ", fichierOctets, file.name);
+            }
+
+            this.loading = true;
+            try {
+                const update = await axios.put(
+                    Config.SERVER_URL + "api/updatePj",
+                    dataAlefa,
+                    {
+                        headers: {Authorization : sessionId}
+                    }
+                );
+                return update.data;
+            } catch (error) {
+                 console.error("Erreur lors de la validation PREPA :", error);
+                if (error.response?.status === 401) {
+                    await handleLogout();
+                }
+                throw error;
+            }finally {
+                this.loading = false;
+            }
+        },
+
+
+
+
+
+
+
+
+        async updatePJReal(fichier, maintCode, intervReal) {
+            const sessionId = localStorage.getItem("sessionId");
+            const { handleLogout } = useLogout();
+
+            const formData = new FormData();
+            formData.append("MAINT_CODE_REAL", maintCode);
+            formData.append("MAINT_INTERV_REAL", intervReal);
+            if (fichier) {
+                const octets = await fichier.arrayBuffer();
+                const fichierOctets = new Blob([octets], {
+                    type: "application/octet-stream",
+                });
+                formData.append("MAINT_PJ_REAL", fichierOctets, fichier.name);
+            }
+
+            this.loading = true;
+            try {
+                const response = await axios.put(
+                    Config.SERVER_URL + "api/updatePjReal",
+                    formData,
+                    {
+                        headers: { Authorization: sessionId },
+                    }
+                );
+                return response.data;
+            } catch (error) {
+                console.error("Erreur LORS DE L'UPDATE de la PIÈCE JOINTE :", error);
+                if (error.response?.status === 401) {
+                    await handleLogout();
+                }
+                throw error;
+            } finally {
+                this.loading = false;
+            }
         },
 
 

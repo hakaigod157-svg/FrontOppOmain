@@ -118,6 +118,9 @@ const formAjoutReal = ref(formAjoutVide());
 const selectedEtapeFiles = ref({});
 const pjRequiredByEtape = ref({});
 const erreurFichierEtape = ref("");
+
+
+//10 mo io 
 const MAX_ETAPE_FILE_SIZE = 10000000;
 const ALLOWED_ETAPE_FILE_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "webp"];
 const dialogUpload = ref(false);
@@ -193,18 +196,13 @@ const extractRealisationLabel = (e) => {
   if (!e || typeof e !== "object") return "";
   const candidate = first(
     e.code,
-    e.CODE,
     e.enum_CODE,
-    e.ENUM_CODE,
     e.enum_code,
     e.etape_LIBELLE,
-    e.ETAPE_LIBELLE,
     e.maint_ETAPE_LIBELLE,
     e.maint_INTERV_REAL,
     e.libelle,
-    e.LIBELLE,
-    e.etape_CODE,
-    e.ETAPE_CODE
+    e.etape_CODE
   );
   if (candidate !== null) return String(candidate).trim();
   const fallback = Object.values(e).find((v) => typeof v === "string" && v.trim());

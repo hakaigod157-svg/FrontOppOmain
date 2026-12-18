@@ -130,7 +130,6 @@ const ouvrirMaintenanceDansListe = (maintenance) => {
     ? maintenance
     : maintenance?.code || maintenance?.maintenanceCode || maintenance?.maint_CODE ||
       maintenance?.MAINT_CODE || maintenance?.maint_code ||
-      maintenance?.MAINT_CODE_LIGNE || maintenance?.MAINT_CODE_REAL ||
       maintenance?.maint_CODE_LIGNE || maintenance?.maint_CODE_REAL;
   if (code == null || String(code).trim() === "") return;
 
@@ -159,8 +158,7 @@ const creerEvenementDepuisEtape = (etape, index) => {
 
   return {
     id: `${date.getTime()}-${vehicle}-${index}`,
-    code: etape.maint_CODE || etape.MAINT_CODE || etape.maint_code ||
-      etape.MAINT_CODE_LIGNE || etape.MAINT_CODE_REAL ||
+    code: etape.maint_CODE || etape.maint_code ||
       etape.maint_CODE_LIGNE || etape.maint_CODE_REAL || null,
     startDate: date,
     endDate: date,

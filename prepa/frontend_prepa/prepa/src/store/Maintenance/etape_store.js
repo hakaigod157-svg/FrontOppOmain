@@ -468,7 +468,7 @@ export const useEtapeStore = defineStore("etapeStore", {
             
             this.loading = true;
             try {
-                const actionRecue = await axios.get(Config.SERVER_URL + "api/getActions",
+                const actionRecue = await axios.get(Config.SERVER_URL + "api/actionOrd",
                     {
                       headers:{
                             "Authorization" : sessionId
@@ -941,11 +941,6 @@ export const useEtapeStore = defineStore("etapeStore", {
                 this.loading = false;
             }
         },
-
-
-
-
-
 
 
 

@@ -59,6 +59,7 @@ export const maintStore = defineStore("maintStore", {
                 this.loading = false;
             }
         },
+
         async getVoitureMaintenance(voitNumero) {
             const sessionId = localStorage.getItem("sessionId");
             const { handleLogout } = useLogout();
@@ -158,13 +159,65 @@ export const maintStore = defineStore("maintStore", {
             }
         },
 
+        async getCategorieActionFLTRD(ordre){
+          const sessionId = localStorage.getItem("sessionId");
+            const { handleLogout } = useLogout();
+            this.loading = true;
+            try {
+                const gris = await axios.get(
+                    Config.SERVER_URL + "api/catAct",
+                    {
+                        headers: {
+                            Authorization : sessionId
+                        },
+                        params: {
+                            ORDRE: ordre
+                        }
+                    }
+                );
+                const data = gris.data;
+
+                const lignes = Array.isArray(data)
+                    ? data
+                    : Array.isArray(data?.target)
+                      ? data.target
+                      : null;
+
+                if (lignes) {
+                    this.categorie = lignes.map(({ ordre, liste }) => ({
+                        ordre,
+                        liste: String(liste ?? "")
+                            .replaceAll(".", ",")
+                            .split(",")
+                            .map((n) => Number(n.trim()))
+                            .filter((n) => !Number.isNaN(n)),
+                            
+                    }));
+                    console.log("CONVERTI", JSON.stringify(this.categorie));
+                } else {
+                    console.error("Format inattendu pour api/catgris :", data);
+                    this.categorie = [];
+                }
+            } catch (error) {
+                console.error(
+                    "Erreur lors du chargement des demandes :",
+                    error
+                );
+                this.categorie = [];
+                if (error?.response?.status === 401 || error?.response?.status === 403) {
+                    await handleLogout();
+                }
+            } finally {
+                this.loading = false;
+            }
+        },
+
         async ListeEtapeReal(classification){
             const sessionId = localStorage.getItem("sessionId");
             const { handleLogout } = useLogout();
           
             this.loading = true;
-            try {
-                
+            try { 
                 const response = await axios.get(
                     Config.SERVER_URL + "api/getRealisation",
                     {
@@ -176,7 +229,7 @@ export const maintStore = defineStore("maintStore", {
                         }
                     }
                 );
-              //  console.log("Réponse api/getRealisation :", response.data);
+          
               
                 if (Array.isArray(response.data)) {
                     this.realisation = response.data.map((etape) =>

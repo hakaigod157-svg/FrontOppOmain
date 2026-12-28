@@ -657,6 +657,15 @@ export const useDemandeMaintenance = defineStore("demandeMaintenance", {
                     this.typeMaintenance = [];
                 }
 
+
+
+
+
+
+
+
+
+                
                 return response.data;
 
             } catch (error) {

@@ -460,7 +460,8 @@ const listEtapeReal = async () => {
 
     etapesReal.value = (Array.isArray(rows) ? rows : []).map((r, index) => {
       const dateReal = r.maint_DATE_REAL ?? null;
-      return {
+      const enCours = !demandeCloturee.value && techniqueActive && !dateReal;
+      const item = {
         ligne_NUMERO: index + 1,
         etape_LIBELLE: r.maint_INTERV_REAL,
         etape_DATE_PREV: toIso(r.maint_DATE_PREVU),
@@ -470,15 +471,25 @@ const listEtapeReal = async () => {
         etape_UPLOAD: r.maint_UPLOAD_REAL,
         etape_PJ: Number(r.maint_REAL_HAS_PJ) === 1,
         action: r.maint_ACTION_REAL,
-        exect: String(r.maint_EXECUTION ?? "").trim() || "INTERNE",
+        exect: String(r.maint_EXECUTION ?? "").trim() || null,
         fournisseur: r.maint_FNR_REAL,
         marque: r.maint_MRAQUE_MARQUE ?? null,
         reference: r.maint_REFERENCE_PIECE,
         prix: r.maint_PRIX_REAL ?? null,
-        enCours: !demandeCloturee.value && techniqueActive && !dateReal,
+        enCours,
         valide: !!dateReal,
         nature: "REAL",
       };
+      if (enCours && hasAction(item)) {
+        if (isVerification(item) || isRetour(item)) {
+          item.exect = "INTERNE";
+        } else if (isRemplacement(item) || isRenouvellement(item)) {
+          item.exect = "EXTERNE";
+        } else if (!item.exect) {
+          item.exect = "INTERNE";
+        }
+      }
+      return item;
     });
   } catch (error) {
     console.error("Erreur lors de la récupération des étapes REAL :", error);
@@ -828,7 +839,7 @@ const validerEtapeRealDirect = async (item, dateReal) => {
     return;
   }
   const code = getMaintCode();
-  const verif = isVerification(item);
+  const sansDetails = isVerification(item) || isRetour(item);
   const prixSaisi = item.prix === null || item.prix === undefined || item.prix === "" ? null : Number(item.prix);
 
   await validerAvecFichier(loadingActionReal, item, (file) =>
@@ -838,11 +849,11 @@ const validerEtapeRealDirect = async (item, dateReal) => {
         intervReal: item.etape_LIBELLE,
         action: item.action,
         exect: item.exect || "INTERNE",
-        // En VERIFICATION : pas de fournisseur, marque, référence ni prix
-        fournisseur: verif ? null : item.fournisseur || null,
-        marque: verif ? null : item.marque || null,
-        reference: verif ? null : item.reference || null,
-        prix: verif ? null : prixSaisi,
+        // En VERIFICATION et RETOUR : pas de fournisseur, marque, référence ni prix
+        fournisseur: sansDetails ? null : item.fournisseur || null,
+        marque: sansDetails ? null : item.marque || null,
+        reference: sansDetails ? null : item.reference || null,
+        prix: sansDetails ? null : prixSaisi,
         dateReal,
       },
       file
@@ -867,10 +878,27 @@ const confirmerValidationEtape = async () => {
 // 8. ÉTAPES DE RÉALISATION : règles de saisie et ajout
 // ═══════════════════════════════════════════════════════════════
 
-const actionDe = (item) => String(item.action || "").toUpperCase();
+const actionDe = (item) =>
+  String(item?.action || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .trim();
+const hasAction = (item) => actionDe(item) !== "";
 const isVerification = (item) => actionDe(item) === "VERIFICATION";
 const isRetour = (item) => actionDe(item) === "RETOUR";
+const isRemplacement = (item) => actionDe(item) === "REMPLACEMENT";
+const isRenouvellement = (item) => actionDe(item) === "RENOUVELLEMENT";
 const isExterne = (item) => String(item?.exect || "").trim().toUpperCase() === "EXTERNE";
+
+const exectDisabled = (item) =>
+  !hasAction(item) ||
+  isVerification(item) ||
+  isRetour(item) ||
+  isRemplacement(item) ||
+  isRenouvellement(item);
+
+const detailsDisabled = (item) => !hasAction(item) || isVerification(item) || isRetour(item);
 
 // Fournisseur, marque, référence et prix obligatoires uniquement lorsque EXTERNE est coché
 const requis = (item) => isExterne(item);
@@ -878,17 +906,32 @@ const incomplet = (item) =>
   requis(item) && (!item.fournisseur || !item.marque || !item.reference || !(Number(item.prix) > 0));
 
 const toggleExect = (item, checked) => {
+  if (exectDisabled(item)) return;
   item.exect = checked ? "EXTERNE" : "INTERNE";
 };
 
 const onActionChange = (item) => {
+  if (!hasAction(item)) {
+    item.exect = null;
+    item.fournisseur = null;
+    item.marque = null;
+    item.reference = null;
+    item.prix = null;
+    return;
+  }
   if (isVerification(item) || isRetour(item)) {
     item.exect = "INTERNE";
     item.fournisseur = null;
     item.marque = null;
     item.reference = null;
     item.prix = null;
+    return;
   }
+  if (isRemplacement(item) || isRenouvellement(item)) {
+    item.exect = "EXTERNE";
+    return;
+  }
+  item.exect = "INTERNE";
 };
 
 // Contrôle du champ prix
@@ -1633,14 +1676,14 @@ const openRealPJPreview = (item) =>
                     color="#0b3b17"
                     density="compact"
                     hide-details
-                    :disabled="isVerification(item) || isRetour(item)"
-                    :title="isExterne(item) ? 'Exécution : EXTERNE' : 'Exécution : INTERNE (par défaut)'"
+                    :disabled="exectDisabled(item)"
+                    :title="!hasAction(item) ? 'Sélectionnez d\'abord une action' : (isExterne(item) ? 'Exécution : EXTERNE' : 'Exécution : INTERNE (par défaut)')"
                     class="exect-checkbox"
                     @update:modelValue="toggleExect(item, $event)"
                   />
                 </template>
                 <template v-else>
-                  <span class="text-caption">{{ item.exect || "INTERNE" }}</span>
+                  <span class="text-caption">{{ item.exect || "-" }}</span>
                 </template>
               </template>
 
@@ -1656,7 +1699,7 @@ const openRealPJPreview = (item) =>
                     clearable
                     hide-details
                     class="table-inline-input"
-                    :disabled="isVerification(item) || isRetour(item)"
+                    :disabled="detailsDisabled(item)"
 
                     :error="requis(item) && !item.fournisseur"
                   />
@@ -1678,7 +1721,7 @@ const openRealPJPreview = (item) =>
                     clearable
                     hide-details
                     class="table-inline-input"
-                    :disabled="isVerification(item) || isRetour(item)"
+                    :disabled="detailsDisabled(item)"
 
                     :error="requis(item) && !item.marque"
                     
@@ -1701,7 +1744,7 @@ const openRealPJPreview = (item) =>
                     clearable
                     hide-details
                     class="table-inline-input"
-                    :disabled="isVerification(item) || isRetour(item)"
+                    :disabled="detailsDisabled(item)"
                     :error="requis(item) && !item.reference"
                     
                   />
@@ -1724,7 +1767,7 @@ const openRealPJPreview = (item) =>
                   hide-details
                   :error="(requis(item) && !(Number(item.prix) > 0)) || prixInvalide(item.prix)"
                   class="table-inline-input text-right"
-                  :disabled="isVerification(item) || isRetour(item)"
+                  :disabled="detailsDisabled(item)"
                   @keydown="bloquerCaracteres"
                   @blur="corrigerPrix(item)"
                 />
@@ -2511,6 +2554,10 @@ const openRealPJPreview = (item) =>
   font-weight: 600 !important;
   opacity: 1 !important;
   padding-inline-start: 4px !important;
+}
+
+.detail-maintenance-card .exect-checkbox .v-selection-control--disabled .v-label {
+  opacity: 0.45 !important;
 }
 
 .pj-preview-card {

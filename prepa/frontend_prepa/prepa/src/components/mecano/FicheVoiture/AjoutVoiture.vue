@@ -1,24 +1,52 @@
 <script setup>
-import { computed, reactive, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, watch } from "vue";
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   loading: { type: Boolean, default: false },
+  errorMessage: { type: String, default: "" },
 });
 const emit = defineEmits(["update:modelValue", "saved"]);
-const form = reactive({ voiture_IMMAT: "", beneficiaire: "", voiture_MARQUE: "", voiture_MODELE: "", voiture_ANNEE: null, voiture_KM: null, statut: "Actif", image: "" });
+const form = reactive({ voiture_IMMAT: "", beneficiaire: "", voiture_MARQUE: "", voiture_MODELE: "", voiture_ANNEE: null, voiture_KM: null, statut: "Actif", image: "", imageFile: null });
+const libererPreview = () => {
+  if (form.image?.startsWith("blob:")) URL.revokeObjectURL(form.image);
+};
 const erreur = computed(() => {
   if (!form.voiture_IMMAT.trim() || !form.voiture_MARQUE.trim() || !form.voiture_MODELE.trim() || !form.voiture_ANNEE || form.voiture_KM === null || form.voiture_KM === "") return "Renseignez les informations obligatoires pour enregistrer le véhicule.";
   if (form.voiture_ANNEE < 1900 || form.voiture_ANNEE > new Date().getFullYear() + 1) return "Vérifiez l’année de mise en circulation.";
   if (Number(form.voiture_KM) < 0) return "Le kilométrage doit être positif.";
   return "";
 });
-watch(() => props.modelValue, (open) => { if (open) Object.assign(form, { voiture_IMMAT: "", beneficiaire: "", voiture_MARQUE: "", voiture_MODELE: "", voiture_ANNEE: null, voiture_KM: null, statut: "Actif", image: "" }); });
-const imageChange = (event) => { const file = event.target.files?.[0]; if (file) form.image = URL.createObjectURL(file); };
+watch(() => props.modelValue, (open) => {
+  if (open) {
+    libererPreview();
+    Object.assign(form, { voiture_IMMAT: "", beneficiaire: "", voiture_MARQUE: "", voiture_MODELE: "", voiture_ANNEE: null, voiture_KM: null, statut: "Actif", image: "", imageFile: null });
+  }
+});
+onBeforeUnmount(libererPreview);
+const imageChange = (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  libererPreview();
+  form.image = URL.createObjectURL(file);
+  form.imageFile = file;
+  event.target.value = "";
+};
 const fermer = () => emit("update:modelValue", false);
 const enregistrer = () => {
   if (erreur.value || props.loading) return;
-  emit("saved", { ...form, voiture_IMMAT: form.voiture_IMMAT.trim().toUpperCase(), voiture_MARQUE: form.voiture_MARQUE.trim().toUpperCase(), voiture_MODELE: form.voiture_MODELE.trim(), voiture_ANNEE: Number(form.voiture_ANNEE), voiture_KM: Number(form.voiture_KM), historique: [] });
+  emit("saved", {
+    ...form,
+    voiture_IMMAT: form.voiture_IMMAT.trim().toUpperCase(),
+    voiture_MARQUE: form.voiture_MARQUE.trim().toUpperCase(),
+    voiture_MODELE: form.voiture_MODELE.trim(),
+    beneficiaire: form.beneficiaire.trim(),
+    voiture_ANNEE: Number(form.voiture_ANNEE),
+    voiture_KM: Number(form.voiture_KM),
+    ETAT: form.statut === "Inactif" ? 0 : 1,
+    imageFile: form.imageFile,
+    historique: [],
+  });
 };
 </script>
 
@@ -111,6 +139,7 @@ const enregistrer = () => {
         <v-icon icon="mdi-cloud-upload-outline" size="17"/>{{form.image?'Changer la photo':'Importer une image'}}</span>
         <input type="file" accept="image/*" @change="imageChange"/></label></div>
         <div v-if="erreur" class="form-hint"><v-icon icon="mdi-information-outline" size="16" />{{ erreur }}</div>
+        <v-alert v-if="errorMessage" type="error" variant="tonal" density="compact" class="mt-3">{{ errorMessage }}</v-alert>
       </v-card-text>
       <v-divider />
       <footer class="dialog-footer"><span class="required-note"><span>*</span> Champs obligatoires</span><div><v-btn variant="text" :disabled="loading" @click="fermer">Annuler</v-btn><v-btn color="success" variant="flat" prepend-icon="mdi-content-save-outline" :loading="loading" :disabled="Boolean(erreur)" @click="enregistrer">Enregistrer le véhicule</v-btn></div></footer>

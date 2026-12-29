@@ -1,7 +1,7 @@
 <script setup>
 import NouvelleEntiteButton from "@/components/mecano/UI/NouvelleEntiteButton.vue";
 import BoutonOutline from "@/components/mecano/UI/BoutonOutline.vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { maintStore } from "@/store/Maintenance/maintenance_store";
 import { useVoitureStore } from "@/store/Maintenance/voiture_store";
@@ -30,6 +30,8 @@ const panelVisible = ref(false);
 const loadingDetails = ref(false);
 const ajoutOuvert = ref(false);
 const editionOuverte = ref(false);
+const ajoutErreur = ref("");
+const editionErreur = ref("");
 const detailPleinEcran = ref(false);
 const maintenanceExpandedId = ref(null);
 
@@ -43,15 +45,95 @@ const getDefaultImage = (marque, modele) => {
   return "";
 };
 
+const detectImageMime = (bytes) => {
+  if (bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 4 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) return "image/webp";
+  if (bytes.length >= 4 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return "image/gif";
+  if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) return "image/bmp";
+  return "image/jpeg";
+};
+
+const bytesToBase64 = (bytes) => {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+};
+
+const formatImageSrc = (rawImage, marque, modele) => {
+  if (Array.isArray(rawImage) || rawImage instanceof Uint8Array) {
+    if (!rawImage.length) return getDefaultImage(marque, modele);
+    const bytes = Uint8Array.from(rawImage, (b) => b & 0xff);
+    return `data:${detectImageMime(bytes)};base64,${bytesToBase64(bytes)}`;
+  }
+
+  if (typeof rawImage !== "string" || !rawImage.trim()) {
+    return getDefaultImage(marque, modele);
+  }
+
+  const val = rawImage.trim();
+  if (
+    /^(data:|blob:|https?:\/\/)/i.test(val) ||
+    (!val.startsWith("/9j/") && /^\/(img|assets|media|static)\//i.test(val))
+  ) {
+    return val;
+  }
+
+  const hex = val.replace(/^(0x|0X|\\x)/, "").replace(/\s+/g, "");
+  if (hex.length >= 8 && hex.length % 2 === 0 && /^[0-9A-Fa-f]+$/.test(hex)) {
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < hex.length; i += 2) {
+      bytes[i / 2] = parseInt(hex.substring(i, i + 2), 16);
+    }
+    return `data:${detectImageMime(bytes)};base64,${bytesToBase64(bytes)}`;
+  }
+
+  const b64 = val.replace(/\s+/g, "");
+  const mime = b64.startsWith("iVBOR")
+    ? "image/png"
+    : b64.startsWith("UklGR")
+      ? "image/webp"
+      : b64.startsWith("R0lG")
+        ? "image/gif"
+        : b64.startsWith("Qk")
+          ? "image/bmp"
+          : "image/jpeg";
+  return `data:${mime};base64,${b64}`;
+};
+
+const normalizeStatut = (item) => {
+  const etatRaw = item?.ETAT ?? item?.etat ?? item?.VOITURE_ETAT ?? item?.voiture_ETAT ?? item?.statut;
+  if (etatRaw === 0 || etatRaw === "0") return "Inactif";
+  if (etatRaw === 1 || etatRaw === "1") return "Actif";
+  if (typeof item?.statut === "string" && item.statut.trim()) {
+    return item.statut.trim();
+  }
+  return "Actif";
+};
+
 const normalizeVehicule = (item, index) => {
-  const immat = String(item?.voiture_IMMAT ?? item?.IMMATRICULATION ?? item?.immatriculation ?? "").trim();
-  const marque = String(item?.voiture_MARQUE ?? item?.marque ?? "").trim();
-  const modele = String(item?.voiture_MODELE ?? item?.modele ?? "").trim();
-  const anneeRaw = item?.voiture_ANNEE ?? item?.annee ?? null;
-  const kmRaw = item?.voiture_KM ?? item?.km ??  null;
-  const beneficiaire = String(item?.beneficiaire ?? "").trim();
-  const statut = item?.statut ?? "Actif";
-  const image = item?.image ??  getDefaultImage(marque, modele);
+  const immat = String(item?.voiture_IMMAT ?? item?.IMMATRICULATION ?? item?.immatriculation ?? item?.VOITURE_NUM ?? "").trim();
+  const marque = String(item?.voiture_MARQUE ?? item?.MARQUE ?? item?.marque ?? item?.VOITURE_MARQUE ?? "").trim();
+  const modele = String(item?.voiture_MODELE ?? item?.MODELE ?? item?.modele ?? item?.VOITURE_MODELE ?? "").trim();
+  const anneeRaw = item?.voiture_ANNEE ?? item?.ANNEE ?? item?.annee ?? item?.VOITURE_ANNEE ?? null;
+  const kmRaw = item?.voiture_KM ?? item?.KM ?? item?.km ?? item?.VOITURE_KM ?? null;
+  const beneficiaire = String(item?.beneficiaire ?? item?.BENEFICIAIRE ?? item?.BENEFICIARE ?? "").trim();
+  const statut = normalizeStatut(item);
+  const rawImage =
+    item?.image ??
+    item?.IMAGE ??
+    item?.voiture_IMAGE ??
+    item?.voiture_IMG ??
+    item?.VOITURE_IMAGE ??
+    item?.VOITURE_IMG ??
+    item?.img ??
+    "";
+  const immatKey = immat.toUpperCase();
+  const cachedImage = immatKey ? voitureStore.images[immatKey] : "";
+  const image = cachedImage || formatImageSrc(rawImage, marque, modele);
 
   return {
     ...item,
@@ -145,6 +227,22 @@ const formatKm = (value) => {
   return Number(value).toLocaleString("fr-FR") + " km";
 };
 
+const chargerImagesCartes = async () => {
+  const manquantes = vehicules.value.filter((v) => {
+    const immatKey = v.voiture_IMMAT?.toUpperCase();
+    return immatKey && !Object.prototype.hasOwnProperty.call(voitureStore.images, immatKey);
+  });
+  await Promise.all(
+    manquantes.map((v) => voitureStore.fetchVoitureImage(v.voiture_IMMAT))
+  );
+};
+
+watch(viewMode, async (mode) => {
+  if (mode !== "table") {
+    await chargerImagesCartes();
+  }
+});
+
 const handleRowClick = async (item) => {
   if (!item) return;
 
@@ -159,10 +257,18 @@ const handleRowClick = async (item) => {
   loadingDetails.value = true;
   selectedVehicule.value = item;
 
-  // Charger les maintenances depuis l'API pour ce véhicule
-  await maintenanceStore.getVoitureMaintenance(item.voiture_IMMAT);
+  // Charger les maintenances et l'image du véhicule depuis l'API
+  await Promise.all([
+    maintenanceStore.getVoitureMaintenance(item.voiture_IMMAT),
+    voitureStore.fetchVoitureImage(item.voiture_IMMAT),
+  ]);
 
   if (currentRequest !== selectionRequestId.value) return;
+
+  selectedVehicule.value =
+    vehicules.value.find(
+      (v) => v.voiture_IMMAT.toUpperCase() === item.voiture_IMMAT.toUpperCase()
+    ) ?? item;
 
   loadingDetails.value = false;
 };
@@ -171,28 +277,66 @@ const handleCardClick = (vehicule) => {
   handleRowClick(vehicule);
 };
 
-const ajouterVehicule = (vehicule) => {
-  if (vehicules.value.some((item) => item.voiture_IMMAT.toLowerCase() === vehicule.voiture_IMMAT.toLowerCase())) return;
-  const nouveau = normalizeVehicule({ ...vehicule, id: Date.now() }, 0);
-  voitureStore.voiture.unshift(nouveau);
-  selectedVehicule.value = nouveau;
-  panelVisible.value = true;
-  ajoutOuvert.value = false;
+const ouvrirAjout = () => {
+  ajoutErreur.value = "";
+  ajoutOuvert.value = true;
 };
 
-const modifierVehicule = (modifications) => {
-  const targetId = selectedVehicule.value?.id;
-  const index = vehicules.value.findIndex((item) => item.id === targetId);
-  if (index < 0) return;
-  const updated = normalizeVehicule({ ...vehicules.value[index], ...modifications }, index);
-  voitureStore.voiture[index] = updated;
-  selectedVehicule.value = updated;
-  editionOuverte.value = false;
+const extraireMessageErreur = (error, fallback) => {
+  const data = error?.response?.data;
+  if (typeof data === "string" && data.trim()) return data;
+  if (data && typeof data.message === "string" && data.message.trim()) return data.message;
+  return fallback;
 };
 
-const modifierVehiculeDepuisListe = (vehicule) => {
+const ajouterVehicule = async (vehicule) => {
+  ajoutErreur.value = "";
+  if (vehicules.value.some((item) => item.voiture_IMMAT.toLowerCase() === vehicule.voiture_IMMAT.toLowerCase())) {
+    ajoutErreur.value = "Un véhicule avec cette immatriculation existe déjà.";
+    return;
+  }
+  try {
+    await voitureStore.ajouterVoiture(vehicule);
+    const nouveau =
+      vehicules.value.find(
+        (item) => item.voiture_IMMAT.toLowerCase() === vehicule.voiture_IMMAT.toLowerCase()
+      ) ?? normalizeVehicule({ ...vehicule, id: vehicule.voiture_IMMAT }, 0);
+    selectedVehicule.value = nouveau;
+    panelVisible.value = true;
+    ajoutOuvert.value = false;
+  } catch (error) {
+    ajoutErreur.value = extraireMessageErreur(error, "Impossible d'enregistrer le véhicule.");
+  }
+};
+
+const modifierVehicule = async (modifications) => {
+  editionErreur.value = "";
+  const immatCible = selectedVehicule.value?.voiture_IMMAT || modifications.voiture_IMMAT;
+  if (!immatCible) return;
+  try {
+    await voitureStore.modifierVoiture({ ...modifications, voiture_IMMAT: immatCible });
+    const updated =
+      vehicules.value.find(
+        (item) => item.voiture_IMMAT.toLowerCase() === immatCible.toLowerCase()
+      ) ?? normalizeVehicule({ ...selectedVehicule.value, ...modifications, voiture_IMMAT: immatCible }, 0);
+    selectedVehicule.value = updated;
+    editionOuverte.value = false;
+  } catch (error) {
+    editionErreur.value = extraireMessageErreur(error, "Impossible de modifier le véhicule.");
+  }
+};
+
+const modifierVehiculeDepuisListe = async (vehicule) => {
+  editionErreur.value = "";
   selectedVehicule.value = vehicule;
   editionOuverte.value = true;
+  await voitureStore.fetchVoitureImage(vehicule.voiture_IMMAT);
+  if (selectedVehicule.value?.voiture_IMMAT?.toUpperCase() === vehicule.voiture_IMMAT?.toUpperCase()) {
+    selectedVehicule.value =
+      vehicules.value.find(
+        (v) => v.voiture_IMMAT.toUpperCase() === vehicule.voiture_IMMAT.toUpperCase()
+      ) ?? vehicule;
+  }
 };
 
 const toggleMaintenanceExpand = (maintenanceId) => {
@@ -399,7 +543,7 @@ const voirDetailMaintenance = (maintenance) => {
         <div class="vehicule-heading-row">
           <h2>FICHE VEHICULE</h2>
 
-          <NouvelleEntiteButton class="nouvelle-voiture-btn" label="Nouvelle voiture" icon="mdi-plus" @click="ajoutOuvert = true" />
+          <NouvelleEntiteButton class="nouvelle-voiture-btn" label="Nouvelle voiture" icon="mdi-plus" @click="ouvrirAjout" />
         </div>
         <div class="vehicule-toolbar">
           <v-text-field
@@ -496,8 +640,8 @@ const voirDetailMaintenance = (maintenance) => {
 
     </div>
     </Transition>
-    <AjoutVoiture v-model="ajoutOuvert" @saved="ajouterVehicule" />
-    <EditVoiture v-model="editionOuverte" :vehicule="selectedVehicule" @saved="modifierVehicule" />
+    <AjoutVoiture v-model="ajoutOuvert" :loading="voitureStore.saving" :error-message="ajoutErreur" @saved="ajouterVehicule" />
+    <EditVoiture v-model="editionOuverte" :vehicule="selectedVehicule" :loading="voitureStore.saving" :error-message="editionErreur" @saved="modifierVehicule" />
   </div>
 </template>
 

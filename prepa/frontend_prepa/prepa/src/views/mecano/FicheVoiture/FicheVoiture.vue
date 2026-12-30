@@ -4,6 +4,7 @@ import BoutonOutline from "@/components/mecano/UI/BoutonOutline.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { maintStore } from "@/store/Maintenance/maintenance_store";
+import { useDemandeMaintenance } from "@/store/Maintenance/demande_store";
 import { useVoitureStore } from "@/store/Maintenance/voiture_store";
 import TableVirtuelle from "@/components/mecano/TableVirtuelle.vue";
 import SelecteurAffichage from "@/components/mecano/FicheVoiture/SelecteurAffichage.vue";
@@ -22,6 +23,7 @@ const filtreAnnee = ref(null);
 const filtreStatut = ref(null);
 const dateHeure = ref(new Date().toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }));
 const maintenanceStore = maintStore();
+const demandeStore = useDemandeMaintenance();
 const voitureStore = useVoitureStore();
 const router = useRouter();
 
@@ -154,7 +156,11 @@ const vehicules = computed(() =>
 );
 
 onMounted(async () => {
-  await voitureStore.ficheVoitureRHTRA();
+  await Promise.all([
+    voitureStore.ficheVoitureRHTRA(),
+    maintenanceStore.getMaintenances(),
+    demandeStore.fetchDemandes(),
+  ]);
 });
 
 const vehiculesFiltres = computed(() => {
@@ -182,18 +188,57 @@ const vehiculesFiltres = computed(() => {
 const marquesDisponibles = computed(() => [...new Set(vehicules.value.map((v) => v.voiture_MARQUE).filter(Boolean))]);
 const anneesDisponibles = computed(() => [...new Set(vehicules.value.map((v) => v.voiture_ANNEE).filter(Boolean))].sort((a, b) => b - a));
 
-const historiqueVehicule = (vehicule) => {
-  if (!vehicule?.voiture_IMMAT) return [];
+const normalizeImmat = (value) => String(value ?? "").trim().toUpperCase();
 
-  return maintenanceStore.voitMtnce.map((item, index) => ({
-    id: item.maint_CODE ?? index,
-    type: item.maint_TYPE ?? "Maintenance",
-    date: item.maint_DATE ?? "Date non renseignée",
-    description: item.maint_DESCRIPTION ?? "",
-    km: item.maint_KM,
+const maintenancesParVoiture = computed(() => {
+  const demandeVoitureParCode = new Map();
+  for (const demande of demandeStore.demandes || []) {
+    const code = normalizeImmat(demande?.demande_CODE ?? demande?.DEMANDE_CODE);
+    const immat = normalizeImmat(demande?.demande_VOITURE ?? demande?.DEMANDE_VOITURE);
+    if (code && immat) {
+      demandeVoitureParCode.set(code, immat);
+    }
+  }
+
+  const map = new Map();
+  for (const item of maintenanceStore.maintnces || []) {
+    const demandeCode = normalizeImmat(item?.maint_DEMANDE ?? item?.MAINT_DEMANDE);
+    const immat = normalizeImmat(
+      item?.maint_VOITURE ??
+      item?.maint_NUMVOITURE ??
+      item?.VOIT_NUM ??
+      demandeVoitureParCode.get(demandeCode)
+    );
+    if (!immat) continue;
+    if (!map.has(immat)) {
+      map.set(immat, []);
+    }
+    map.get(immat).push(item);
+  }
+  return map;
+});
+
+const getMaintenancesVehicule = (vehicule) => {
+  const immatKey = normalizeImmat(vehicule?.voiture_IMMAT);
+  if (!immatKey) return [];
+
+  const cached = maintenanceStore.voitMtnceByVoiture?.[immatKey];
+  if (Array.isArray(cached)) return cached;
+
+  return maintenancesParVoiture.value.get(immatKey) ?? [];
+};
+
+const nombreMaintenances = (vehicule) => getMaintenancesVehicule(vehicule).length;
+
+const historiqueVehicule = (vehicule) =>
+  getMaintenancesVehicule(vehicule).map((item, index) => ({
+    id: item.maint_CODE ?? item.MAINT_CODE ?? index,
+    type: item.maint_TYPE ?? item.MAINT_TYPE ?? "Maintenance",
+    date: item.maint_DATE ?? item.MAINT_DATE ?? "Date non renseignée",
+    description: item.maint_DESCRIPTION ?? item.MAINT_DESCRIPTION ?? "",
+    km: item.maint_KM ?? item.MAINT_KM,
     donnees: item,
   }));
-};
 
 const historiqueSelectionne = computed(() => historiqueVehicule(selectedVehicule.value));
 
@@ -623,7 +668,7 @@ const voirDetailMaintenance = (maintenance) => {
               </div>
               <div class="vehicule-card__footer">
                 <v-icon icon="mdi-wrench-outline" size="14" />
-                <span>{{ historiqueVehicule(vehicule).length }} maintenance{{ historiqueVehicule(vehicule).length !== 1 ? 's' : '' }}</span>
+                <span>{{ nombreMaintenances(vehicule) }} maintenance{{ nombreMaintenances(vehicule) !== 1 ? 's' : '' }}</span>
                 <v-spacer />
                 <v-btn icon size="small" variant="text" color="warning" title="Modifier le véhicule" aria-label="Modifier le véhicule" @click.stop="modifierVehiculeDepuisListe(vehicule)">
                   <v-icon size="20">mdi-pencil</v-icon>

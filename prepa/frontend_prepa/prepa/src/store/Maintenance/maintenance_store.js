@@ -8,6 +8,7 @@ export const maintStore = defineStore("maintStore", {
     state: () => ({
         maintnces: [],
         voitMtnce : [],
+        voitMtnceByVoiture: {},
         categorie : [],
         realisation : [],
         pjCheck : [],
@@ -54,7 +55,9 @@ export const maintStore = defineStore("maintStore", {
                     error
                 );
                 this.maintnces = [];
-                await handleLogout();
+                if (error?.response?.status === 401 || error?.response?.status === 403) {
+                    await handleLogout();
+                }
             } finally {
                 this.loading = false;
             }
@@ -63,6 +66,7 @@ export const maintStore = defineStore("maintStore", {
         async getVoitureMaintenance(voitNumero) {
             const sessionId = localStorage.getItem("sessionId");
             const { handleLogout } = useLogout();
+            const immatKey = String(voitNumero ?? "").trim().toUpperCase();
             this.loading = true;
             try {
                 const response = await axios.get(
@@ -76,23 +80,30 @@ export const maintStore = defineStore("maintStore", {
                         }
                     }
                 );
-              
+
+                let list = [];
                 if (Array.isArray(response.data)) {
-                    this.voitMtnce = response.data.map(
+                    list = response.data.map(
                         (voituremt) => ({ ...voituremt })
                     );
                 } else if (
                     response.data &&
                     Array.isArray(response.data.target)
                 ) {
-                    this.voitMtnce = response.data.target.map(
+                    list = response.data.target.map(
                         (voituremt) => ({ ...voituremt })
                     );
                 } else {
-                    this.voitMtnce = [];
                     console.log(
                         "vide be base de mtnce, tsy misy na 1 ary"
                     );
+                }
+                this.voitMtnce = list;
+                if (immatKey) {
+                    this.voitMtnceByVoiture = {
+                        ...this.voitMtnceByVoiture,
+                        [immatKey]: list,
+                    };
                 }
                 return this.voitMtnce;
             } catch (error) {
@@ -101,7 +112,9 @@ export const maintStore = defineStore("maintStore", {
                     error
                 );
                 this.voitMtnce = [];
-                await handleLogout();
+                if (error?.response?.status === 401 || error?.response?.status === 403) {
+                    await handleLogout();
+                }
                 return this.voitMtnce;
             } finally {
                 this.loading = false;

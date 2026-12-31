@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import TableVirtuelle from "@/components/mecano/TableVirtuelle.vue";
 import FilterRadioCard from "@/components/mecano/UI/FilterRadioCard.vue";
+import FilterDateRangeCard from "@/components/mecano/UI/FilterDateRangeCard.vue";
 import TypeMaintenanceSelector from "@/components/mecano/Demande/TypeMaintenanceSelector.vue";
 import FormDialog from "@/components/mecano/Demande/FormDialog.vue";
 import EditDialog from "@/components/mecano/Demande/EditDialog.vue";
@@ -15,11 +16,14 @@ import { useDemandeMaintenance } from "@/store/Maintenance/demande_store";
 import { useEtapeStore } from "@/store/Maintenance/etape_store";
 import { maintStore } from "@/store/Maintenance/maintenance_store";
 import { getMaintenanceTypeColor } from "@/utils/maintenanceTypeColor";
+import { estDansPeriode } from "@/utils/calendarDates";
 import dayjs from "dayjs";
 
 const searchQuery = ref("");
 const typeFilter = ref(["*"]);
 const statusFilter = ref(["*"]);
+const dateDebut = ref("");
+const dateFin = ref("");
 const route = useRoute();
 const router = useRouter();
 const store = useDemandeMaintenance();
@@ -185,7 +189,9 @@ const formatDate = (date) => {
 const getDemandeDateCreation = (item) =>
   item?.demande_DATE_CRE ??
   item?.demande_DATECRE ??
+  item?.DEMANDE_DATE_CRE ??
   item?.demande_DATE ??
+  item?.DEMANDE_DATE ??
   null;
 
 const demandeStatuses = [
@@ -214,7 +220,8 @@ const demandeStatusOptions = [
 
 const demandesFiltrees = computed(() => (store.demandes || []).filter((item) =>
   (typeFilter.value.includes("*") || typeFilter.value.includes(item.demande_TYPE)) &&
-  (statusFilter.value.includes("*") || statusFilter.value.includes(getStatusText(item)))
+  (statusFilter.value.includes("*") || statusFilter.value.includes(getStatusText(item))) &&
+  estDansPeriode(getDemandeDateCreation(item), dateDebut.value, dateFin.value)
 ));
 
 const getStatusCellStyle = (item) => {
@@ -416,6 +423,7 @@ onMounted(async () => {
         clearable
         class="search"
       />
+      <FilterDateRangeCard v-model:start="dateDebut" v-model:end="dateFin" title="Période" />
       <FilterRadioCard v-model="typeFilter" title="Type" icon="mdi-wrench-outline" :options="demandeTypeOptions" />
       <FilterRadioCard v-model="statusFilter" title="État" icon="mdi-list-status" :options="demandeStatusOptions" />
     </div>

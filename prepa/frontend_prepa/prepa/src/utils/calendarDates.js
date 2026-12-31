@@ -84,3 +84,19 @@ export const lireDateDuChamp = (value) => {
   const [year, month, day] = value.split("-").map(Number);
   return new Date(year, month - 1, day);
 };
+
+export const estDansPeriode = (value, dateDebut, dateFin) => {
+  const start = dateSansHeure(dateDebut);
+  const end = dateSansHeure(dateFin);
+  if (!start && !end) return true;
+
+  const target = dateSansHeure(value);
+  if (!target) return false;
+
+  const minDate = start && end && start > end ? end : start;
+  const maxDate = start && end && start > end ? start : end;
+
+  if (minDate && target < minDate) return false;
+  if (maxDate && target > maxDate) return false;
+  return true;
+};

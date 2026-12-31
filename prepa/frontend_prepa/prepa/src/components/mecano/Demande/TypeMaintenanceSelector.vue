@@ -48,7 +48,7 @@ const typesMaintenanceList = computed(() => {
   return (store.typeMaintenance || [])
     .map((entry) => {
       const code =
-        entry?.enum_CODE ?? entry?.ENUM_CODE ?? entry?.enum_code ?? "";
+        entry?.enum_CODE ?? entry?.enum_code ?? "";
       return String(code).trim();
     })
     .filter(Boolean);
@@ -102,8 +102,8 @@ const fermer = () => {
 <template>
   <v-dialog
     v-model="visible"
-    max-width="1080"
-    width="94vw"
+    max-width="1280"
+    width="95vw"
     transition="dialog-transition"
     class="type-selector-dialog"
   >
@@ -122,7 +122,7 @@ const fermer = () => {
         <!-- Loading -->
         <div v-if="loading" class="type-cards-wrapper">
           <div
-            v-for="n in 4"
+            v-for="n in 5"
             :key="'skeleton-' + n"
             class="type-card type-card--skeleton"
           >
@@ -206,15 +206,19 @@ const fermer = () => {
 
 .type-cards-wrapper {
   display: flex;
-  gap: 20px;
+  gap: 16px;
   justify-content: center;
-  flex-wrap: wrap;
-  padding: 4px 0;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 6px 2px;
 }
 
 .type-card {
-  width: 240px;
-  min-height: 420px;
+  flex: 1 1 0;
+  min-width: 170px;
+  max-width: 240px;
+  min-height: 400px;
   border-radius: 6px;
   overflow: hidden;
   isolation: isolate;
@@ -372,11 +376,13 @@ const fermer = () => {
 /* Responsive */
 @media (max-width: 1024px) {
   .type-cards-wrapper {
-    gap: 16px;
+    gap: 12px;
+    justify-content: center;
+    justify-content: safe center;
   }
 
   .type-card {
-    width: 200px;
+    min-width: 145px;
     min-height: 360px;
   }
 }
@@ -404,15 +410,15 @@ const fermer = () => {
   }
 
   .type-cards-wrapper {
-    flex-direction: column;
-    align-items: center;
-    max-height: min(58vh, 560px);
-    overflow-y: auto;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
     padding: 8px 4px;
   }
 
   .type-card {
-    width: 280px;
+    flex: 0 0 190px;
     min-height: 340px;
   }
 }

@@ -2212,7 +2212,7 @@ const openRealPJPreview = (item) =>
             @dblclick="confirmerValidationEtape"
           />
           <component :is="'style'" v-if="deadlineCss">{{ deadlineCss }}</component>
-            
+            <v-if></v-if>
         </v-card-text>
         <div v-if="dateSelectionHorsDeadline" class="text-warning d-flex align-center ga-2 px-4 pb-2" role="status">
           <v-icon color="warning" icon="mdi-alert" />
